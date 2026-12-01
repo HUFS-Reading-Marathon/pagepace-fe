@@ -181,7 +181,7 @@ img {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px;
+  gap: 10px;
 }
 
 /* 주메뉴 링크. My Library 드롭다운 내부 링크도 이 규칙(테두리)을 상속받습니다. */
@@ -638,4 +638,91 @@ img {
   color: #8c3d3d;
   background: #fff1f1;
   border: 1px solid #edc5c5;
+}
+
+.global-nav > .nav-session-link {
+  margin-left: 8px;
+}
+
+.header-event-menu {
+  position: relative;
+}
+
+.header-event-menu__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+}
+
+.header-event-menu__chevron {
+  flex: 0 0 auto;
+  transition: transform 180ms ease;
+}
+
+.global-nav .header-event-menu__chevron {
+  display: none;
+}
+
+.header-event-menu__chevron[data-open='true'] {
+  transform: rotate(180deg);
+}
+
+.header-event-menu__panel {
+  transform: translateX(-50%);
+  transition:
+    opacity 180ms ease,
+    visibility 0s linear 180ms;
+}
+
+.header-event-menu__panel[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.header-event-menu__trigger:focus-visible,
+.header-event-menu__panel a:focus-visible {
+  outline: 2px solid var(--navy-strong);
+  outline-offset: 2px;
+}
+
+@media (max-width: 820px) {
+  .header-event-menu--mobile > .header-event-menu__trigger {
+    width: 100%;
+    padding: 15px 0;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line-soft);
+    color: #172838;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .header-event-menu--mobile > .header-event-menu__trigger[aria-current='page'] {
+    color: var(--navy-strong);
+  }
+
+  .header-event-menu--mobile .header-event-menu__panel {
+    left: 0;
+    right: 0;
+    transform: none;
+  }
+
+  .mobile-panel .header-event-menu__panel a {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+
+  .mobile-panel .mobile-session-link,
+  .mobile-panel .mobile-auth-button {
+    margin-top: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-event-menu__panel,
+  .header-event-menu__chevron {
+    transition: none;
+  }
 }
