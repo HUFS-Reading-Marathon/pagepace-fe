@@ -399,3 +399,49 @@
   color: var(--body);
   font-size: 12px;
 }
+
+.qa-tabs--sliding {
+  position: relative;
+}
+
+.qa-tabs--sliding button {
+  display: inline-grid;
+  text-align: left;
+  transition: color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 선택 시 굵어지는 글자의 너비를 미리 확보해 탭과 글자의 시작점을 유지합니다. */
+.qa-tabs--sliding button::before {
+  content: attr(data-label);
+  grid-area: 1 / 1;
+  visibility: hidden;
+  font-weight: 700;
+}
+
+.qa-tabs--sliding button > span {
+  grid-area: 1 / 1;
+}
+
+.qa-tabs--sliding button[aria-current='page'] {
+  border-bottom-color: transparent;
+}
+
+.qa-tabs__underline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 3px;
+  visibility: hidden;
+  background: var(--navy-strong);
+  pointer-events: none;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qa-tabs--sliding button,
+  .qa-tabs__underline {
+    transition: none;
+  }
+}

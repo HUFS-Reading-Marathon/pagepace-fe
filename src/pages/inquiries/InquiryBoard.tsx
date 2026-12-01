@@ -1,5 +1,5 @@
 import ContentSkeleton from '../../components/layout/ContentSkeleton';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth, isAdminRole } from '../../auth';
 import { getApiErrorMessage } from '../../api/apiClient';
@@ -133,6 +133,32 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
     : ['faq', 'public', ...(user && !isAdminRole(user.role) ? ['mine' as const] : [])];
   const requested = params.get('view') as TabView;
   const view = tabs.includes(requested) ? requested : tabs[0];
+  const tabsRef = useRef<HTMLElement>(null);
+  const underlineRef = useRef<HTMLSpanElement>(null);
+  const underlinePositioned = useRef(false);
+
+  useLayoutEffect(() => {
+    const nav = tabsRef.current;
+    const indicator = underlineRef.current;
+    if (!admin || !nav || !indicator) return;
+
+    const update = () => {
+      const selected = nav.querySelector<HTMLButtonElement>('button[aria-current="page"]');
+      if (!selected) return;
+      indicator.style.width = `${selected.offsetWidth}px`;
+      indicator.style.transform = `translate(${selected.offsetLeft}px, ${selected.offsetTop + selected.offsetHeight - 3}px)`;
+      indicator.style.visibility = 'visible';
+    };
+
+    indicator.style.transition = underlinePositioned.current ? '' : 'none';
+    update();
+    underlinePositioned.current = true;
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+    nav.querySelectorAll('button').forEach((button) => observer.observe(button));
+    return () => observer.disconnect();
+  }, [admin, view]);
+
   const q = params.get('q') ?? '';
   const sortParam = params.get('sort');
   const oldestFirst =
@@ -264,10 +290,20 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
             </Link>
           ))}
       </header>
-      <nav className="qa-tabs" aria-label="문의 목록 선택">
+      <nav
+        ref={tabsRef}
+        className={admin ? 'qa-tabs qa-tabs--sliding' : 'qa-tabs'}
+        aria-label="문의 목록 선택"
+      >
+        {admin && <span ref={underlineRef} className="qa-tabs__underline" aria-hidden="true" />}
         {tabs.map((t) => (
-          <button key={t} aria-current={view === t ? 'page' : undefined} onClick={() => change(t)}>
-            {tabLabel[t]}
+          <button
+            key={t}
+            data-label={admin ? tabLabel[t] : undefined}
+            aria-current={view === t ? 'page' : undefined}
+            onClick={() => change(t)}
+          >
+            <span>{tabLabel[t]}</span>
           </button>
         ))}
       </nav>

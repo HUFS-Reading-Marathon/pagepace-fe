@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { isAdminRole, useAuth } from '../../auth';
 import { getExternalLinkAttrs } from '../../utils/links';
@@ -12,16 +12,19 @@ type HeaderLink = {
 const TOPBAR_LINKS: HeaderLink[] = [
   { label: '도서관 홈', href: 'https://lib.hufs.ac.kr/global/', external: true },
   { label: '학교 홈페이지', href: 'https://www.hufs.ac.kr/', external: true },
-  { label: '문의', href: '/inquiries' },
 ];
 
-// 주메뉴는 모두 독립 페이지로 이동합니다(메뉴명·순서는 메인페이지 섹션 순서와 같음).
+// 행사안내 하위 메뉴도 기존 독립 페이지 경로를 사용합니다.
 // 메인페이지의 #섹션 주소(/#about 등)는 기존 링크 호환을 위해 MainPage가 계속 처리합니다.
-const NAV_ITEMS: HeaderLink[] = [
-  { label: '행사안내', href: '/about' },
+const EVENT_ITEMS: HeaderLink[] = [
+  { label: '행사 소개', href: '/about' },
   { label: '코스 및 혜택', href: '/courses' },
   { label: '참여방법', href: '/guide' },
+];
+
+const NAV_ITEMS: HeaderLink[] = [
   { label: '공지사항', href: '/notices' },
+  { label: '문의', href: '/inquiries' },
   { label: '대회 현황', href: '/status' },
 ];
 
@@ -47,6 +50,121 @@ function isMyLibraryItemActive(href: string, pathname: string) {
   }
 
   return pathname === href;
+}
+
+function EventNavigation({
+  mobile = false,
+  onNavigate,
+}: {
+  mobile?: boolean;
+  onNavigate?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  const { pathname } = useLocation();
+  const active = EVENT_ITEMS.some((item) => isActiveNavItem(item.href, pathname));
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!container.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  return (
+    <div
+      ref={container}
+      className={`header-event-menu${mobile ? ' header-event-menu--mobile' : ''}`}
+      onPointerEnter={(event) => {
+        if (!mobile && event.pointerType === 'mouse') setOpen(true);
+      }}
+      onPointerLeave={() => {
+        if (!container.current?.contains(document.activeElement)) setOpen(false);
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        className="nav-dropdown-trigger header-event-menu__trigger"
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-current={active ? 'page' : undefined}
+        onClick={(event) => {
+          // 마우스는 hover 직후에도 열린 상태를 유지하고, 키보드는 열기·닫기를 전환합니다.
+          const keyboard = event.detail === 0;
+          setOpen((current) => (keyboard ? !current : true));
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          setOpen(true);
+          const last = event.key === 'ArrowUp';
+          requestAnimationFrame(() => {
+            const links = panel.current?.querySelectorAll('a');
+            links?.[last ? links.length - 1 : 0]?.focus();
+          });
+        }}
+      >
+        행사안내
+        <svg
+          className="header-event-menu__chevron"
+          data-open={open}
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          aria-hidden="true"
+        >
+          <path
+            d="m2.5 4.5 3.5 3 3.5-3"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+      <div
+        ref={panel}
+        id={panelId}
+        className="nav-dropdown-menu header-event-menu__panel"
+        data-open={open}
+        aria-hidden={!open}
+        inert={!open}
+      >
+        {EVENT_ITEMS.map((item) => (
+          <Link
+            key={item.href}
+            to={item.href}
+            aria-current={isActiveNavItem(item.href, pathname) ? 'page' : undefined}
+            onClick={() => {
+              setOpen(false);
+              onNavigate?.();
+            }}
+          >
+            {item.label}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function Header() {
@@ -113,6 +231,7 @@ function Header() {
           </Link>
 
           <nav className="global-nav" aria-label="주메뉴">
+            <EventNavigation key={location.key} />
             {NAV_ITEMS.map((item) => {
               const isActive = isActiveNavItem(item.href, location.pathname);
 
@@ -173,7 +292,7 @@ function Header() {
             {hasAuthSession ? (
               <button
                 type="button"
-                className="nav-auth-button nav-login-link"
+                className="nav-auth-button nav-login-link nav-session-link"
                 onClick={handleLogout}
               >
                 로그아웃
@@ -182,7 +301,11 @@ function Header() {
               <Link
                 to="/login"
                 aria-current={location.pathname === '/login' ? 'page' : undefined}
-                className={[location.pathname === '/login' ? 'is-active' : '', 'nav-login-link']
+                className={[
+                  location.pathname === '/login' ? 'is-active' : '',
+                  'nav-login-link',
+                  'nav-session-link',
+                ]
                   .filter(Boolean)
                   .join(' ')}
               >
@@ -217,6 +340,7 @@ function Header() {
           aria-label="모바일 주메뉴"
         >
           <div className="wrap">
+            <EventNavigation key={location.key} mobile onNavigate={closeMobileMenu} />
             {NAV_ITEMS.map((item) => {
               const isActive = isActiveNavItem(item.href, location.pathname);
 
@@ -275,7 +399,7 @@ function Header() {
                 to="/login"
                 onClick={closeMobileMenu}
                 aria-current={location.pathname === '/login' ? 'page' : undefined}
-                className={location.pathname === '/login' ? 'is-active' : undefined}
+                className={`mobile-session-link${location.pathname === '/login' ? ' is-active' : ''}`}
               >
                 로그인
               </Link>
