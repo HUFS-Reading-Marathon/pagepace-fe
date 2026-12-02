@@ -204,11 +204,15 @@ function MainPage() {
               </div>
             ) : (
               <>
-                <h1 id="heroTitle">{eventTitle}</h1>
+                <h1 id="heroTitle">
+                  {eventTitle}
+                  <span>
+                    <strong>독서를 마라톤에 접목한 독서기록행사</strong>
+                  </span>
+                </h1>
                 <p className="hero-copy-public">
-                  독서를 마라톤에 접목한 독서기록행사로, 책 1쪽을 5m로 환산하여 자신이 도전한
-                  코스완주를 목표로 규칙적이고 건강한 독서습관을 기르며, 자신의 독서량을 체크할 수
-                  있는 독서개선 프로그램입니다.
+                  책 1쪽을 5m로 환산하여 자신이 도전한 코스완주를 목표로 규칙적이고 건강한
+                  독서습관을 기르며, 자신의 독서량을 체크할 수 있는 독서개선 프로그램입니다.
                 </p>
               </>
             )}
