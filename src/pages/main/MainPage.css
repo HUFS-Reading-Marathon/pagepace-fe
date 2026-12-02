@@ -168,12 +168,17 @@
   overflow: hidden;
 }
 
+.status-board--schedule {
+  max-width: 430px;
+  container: event-schedule / inline-size;
+}
+
 .status-board-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 22px 24px 10px;
+  padding: 16px 20px 12px;
 }
 
 .status-board-head span {
@@ -211,55 +216,43 @@
   box-shadow: 0 0 0 4px rgba(34, 160, 107, 0.14);
 }
 
-/* 구분선 없이 간격만으로 묶는 정보 목록 */
 .hero-info-list {
-  list-style: none;
-  margin: 0;
-  padding: 0 24px;
-}
-
-.hero-info-list li {
+  margin: 0 20px;
+  padding: 12px 0 16px;
+  border-top: 1px solid var(--line-soft);
   display: grid;
-  grid-template-columns: 116px 1fr;
-  gap: 16px;
-  padding: 8px 0;
+  gap: 8px;
 }
 
-.hero-info-list span {
+.hero-info-list > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.hero-info-list dt {
   color: var(--muted);
   font-size: 14px;
 }
 
-.hero-info-list strong {
+.hero-info-list dd {
+  margin: 0;
   color: #243341;
   font-size: 15px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-.conversion-box {
-  padding: 22px 24px 26px;
+.hero-info-list time {
+  white-space: nowrap;
 }
 
-.conversion-box span {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.conversion-box strong {
-  display: block;
-  color: var(--navy-strong);
-  font-size: 30px;
-  line-height: 1.15;
-  letter-spacing: -0.045em;
-  font-weight: 700;
-}
-
-.conversion-box p {
-  margin: 10px 0 0;
-  color: var(--body);
-  font-size: 14px;
+@container event-schedule (max-width: 330px) {
+  .hero-info-list > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
 }
 
 .info-section {
@@ -1096,11 +1089,6 @@
 
   .hero-copy {
     font-size: 16px;
-  }
-
-  .hero-info-list li {
-    grid-template-columns: 1fr;
-    gap: 5px;
   }
 
   .quick-grid {

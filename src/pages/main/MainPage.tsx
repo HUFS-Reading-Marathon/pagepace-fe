@@ -137,24 +137,6 @@ function MainPage() {
   const eventTitle = currentEvent?.title ?? '독서마라톤';
   const registeredPoster = posterForRound(currentEvent?.roundNo);
   const poster = registeredPoster?.display === failedPoster ? null : registeredPoster;
-  const contactPhone = currentEvent?.contactPhone?.trim() ?? '';
-  const contactEmail = currentEvent?.contactEmail?.trim() ?? '';
-  // 행사에 등록되지 않은 값은 빈 행으로 두지 않고 숨깁니다.
-  const heroInfo: [string, string][] = currentEvent
-    ? (
-        [
-          [
-            '신청기간',
-            formatDateRange(currentEvent.applicationStartDate, currentEvent.applicationEndDate),
-          ],
-          [
-            '독서일지 접수기간',
-            formatDateRange(currentEvent.eventStartDate, currentEvent.eventEndDate),
-          ],
-          ['문의', contactPhone || contactEmail],
-        ] as [string, string][]
-      ).filter(([, value]) => value !== '')
-    : [];
   const myRecord: MyRecordSummary = myParticipation
     ? {
         course: myParticipation.courseName,
@@ -265,7 +247,7 @@ function MainPage() {
 
           <aside
             className="hero-visual"
-            aria-label={showMyRecord ? '나의 독서마라톤 기록' : '독서마라톤 운영 정보'}
+            aria-label={showMyRecord ? '나의 독서마라톤 기록' : '독서마라톤 행사 일정'}
           >
             {isInitializing || (isAuthenticated && record?.owner !== owner) ? (
               <div className="status-board">
@@ -276,13 +258,9 @@ function MainPage() {
               </div>
             ) : showMyRecord ? (
               <MyRecordDashboard record={myRecord} />
-            ) : (
-              <EventStatusBoard
-                heroInfo={heroInfo}
-                roundNo={currentEvent?.roundNo}
-                status={currentEvent?.status}
-              />
-            )}
+            ) : currentEvent ? (
+              <EventStatusBoard event={currentEvent} />
+            ) : null}
           </aside>
         </div>
       </section>
