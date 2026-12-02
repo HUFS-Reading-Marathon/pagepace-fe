@@ -312,8 +312,8 @@ export function createMockDb(): MockDb {
     status,
     description:
       '한국외국어대학교 글로벌캠퍼스 도서관 독서마라톤입니다. 읽은 쪽수를 거리로 환산해 코스별 목표 거리에 도전합니다.',
-    contactPhone: '02-0000-0000',
-    contactEmail: 'reading-marathon@example.com',
+    contactPhone: roundNo === 6 ? '031-330-4129' : '02-0000-0000',
+    contactEmail: roundNo === 6 ? 'hufslib@hufs.ac.kr' : 'reading-marathon@example.com',
     kakaoOpenChatUrl: eventId === 6 ? 'https://open.kakao.com/o/mock-reading-marathon' : '',
     publicVisible,
     createdAt: at(dates[0], 9),

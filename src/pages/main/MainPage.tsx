@@ -11,7 +11,6 @@ import EventContactCard from '../../components/main/EventContactCard';
 import EventStatusBoard from '../../components/main/EventStatusBoard';
 import MainNoticeList from '../../components/main/MainNoticeList';
 import MyRecordDashboard from '../../components/main/MyRecordDashboard';
-import ParticipationChecklist from '../../components/main/ParticipationChecklist';
 import ProcessGuide from '../../components/main/ProcessGuide';
 import type { MyParticipation } from '../../types/participation';
 import { getExternalLinkAttrs } from '../../utils/links';
@@ -20,7 +19,7 @@ import {
   getApplicationAvailability,
   getApplicationClosedMessage,
 } from '../../utils/eventSelection';
-import { QUICK_LINKS, SUMMARY_ITEMS, type MyRecordSummary } from './mainPageContent';
+import { QUICK_LINKS, type MyRecordSummary } from './mainPageContent';
 import { useCurrentEventInfo } from './useCurrentEventInfo';
 import { useScrollReveal } from './useScrollReveal';
 import { posterForRound } from '../info/eventPosters';
@@ -48,16 +47,10 @@ function handleLibrarySearchSubmit(event: FormEvent<HTMLFormElement>) {
   window.open(buildLibrarySearchUrl(keyword), '_blank', 'noopener,noreferrer');
 }
 
-function LibrarySearch({ compact = false }: { compact?: boolean }) {
+function LibrarySearch() {
   return (
-    <div
-      className={
-        compact ? 'library-search-card library-search-card--compact' : 'library-search-card'
-      }
-      data-reveal={!compact || undefined}
-    >
+    <div className="library-search-card" data-reveal>
       <label htmlFor="libSearch">도서관 소장자료 검색</label>
-      {!compact && <p>읽을 책을 도서관 소장자료에서 찾아보세요.</p>}
       <form
         className="search-row"
         onSubmit={handleLibrarySearchSubmit}
@@ -229,14 +222,11 @@ function MainPage() {
               </div>
             ) : (
               <>
-                <h1 id="heroTitle">
-                  {eventTitle}
-                  <span>읽은 페이지를 거리로 환산하는 도서관 행사</span>
-                </h1>
-
+                <h1 id="heroTitle">{eventTitle}</h1>
                 <p className="hero-copy-public">
-                  책 1쪽을 5m로 환산해 원하는 코스에 도전하는 독서마라톤입니다. 읽은 페이지를
-                  기록하며 목표 거리까지의 진행 상황을 확인해 보세요.
+                  독서를 마라톤에 접목한 독서기록행사로, 책 1쪽을 5m로 환산하여 자신이 도전한
+                  코스완주를 목표로 규칙적이고 건강한 독서습관을 기르며, 자신의 독서량을 체크할 수
+                  있는 독서개선 프로그램입니다.
                 </p>
               </>
             )}
@@ -297,26 +287,10 @@ function MainPage() {
         </div>
       </section>
 
-      <section className="info-section" aria-label="운영 정보 및 빠른 메뉴">
+      <section className="info-section" id="about" aria-labelledby="aboutTitle">
         <div className={`wrap info-layout${poster ? ' info-layout--poster' : ''}`}>
-          <div className="info-main-column">
-            <aside className="summary-card" data-reveal>
-              <div className="summary-head">
-                <h2>운영 정보</h2>
-              </div>
-              <ul className="summary-list">
-                {SUMMARY_ITEMS.map(([label, value]) => (
-                  <li key={label}>
-                    <b>{label}</b>
-                    <span>{value}</span>
-                  </li>
-                ))}
-              </ul>
-            </aside>
-            {poster && <LibrarySearch compact />}
-          </div>
-
-          {poster ? (
+          <EventAboutCard roundNo={currentEvent?.roundNo} courseCount={eventCourses.length} />
+          {poster && (
             <Link
               className="main-event-poster"
               to="/about"
@@ -331,12 +305,28 @@ function MainPage() {
                 onError={() => setFailedPoster(poster.display)}
               />
             </Link>
-          ) : (
-            <LibrarySearch />
           )}
         </div>
+      </section>
 
-        <div className="wrap quick-grid" aria-label="빠른 메뉴" data-reveal>
+      <section className="wrap home-notices" id="notice" aria-labelledby="noticeTitle" data-reveal>
+        <div className="card-title-row">
+          <h2 id="noticeTitle">공지사항</h2>
+          <Link to="/notices">
+            전체 보기 <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+        {notices.length === 0 && (
+          <p className="notice-empty" role="status">
+            {noticeError || '등록된 공지사항이 없습니다.'}
+          </p>
+        )}
+        <MainNoticeList notices={notices} fallbackNotices={[]} maxCount={NOTICE_PREVIEW_COUNT} />
+      </section>
+
+      <div className="wrap home-shortcuts">
+        <LibrarySearch />
+        <div className="quick-grid" aria-label="빠른 메뉴" data-reveal>
           {QUICK_LINKS.map((link) =>
             isRouteHref(link) ? (
               <Link key={link.title} to={link.href}>
@@ -351,19 +341,7 @@ function MainPage() {
             ),
           )}
         </div>
-      </section>
-
-      <section className="section compact" id="about" aria-labelledby="aboutTitle">
-        <div className="wrap" data-reveal>
-          <div className="section-head">
-            <div className="section-title">
-              <h2 id="aboutTitle">행사 개요</h2>
-            </div>
-          </div>
-
-          <EventAboutCard courseCount={eventCourses.length} />
-        </div>
-      </section>
+      </div>
 
       <section className="section" id="courses" aria-labelledby="coursesTitle">
         <div className="wrap" data-reveal>
@@ -391,39 +369,8 @@ function MainPage() {
         </div>
       </section>
 
-      <section className="section tone-section" id="notice" aria-labelledby="noticeTitle">
-        <div className="wrap" data-reveal>
-          <div className="section-head">
-            <div className="section-title">
-              <h2 id="noticeTitle">공지사항</h2>
-            </div>
-          </div>
-
-          <div className="news-card">
-            <div className="card-title-row">
-              <h3>최근 공지</h3>
-              <Link to="/notices">
-                전체 보기 <span aria-hidden="true">→</span>
-              </Link>
-            </div>
-            {notices.length === 0 && (
-              <p className="notice-empty" role="status">
-                {noticeError || '등록된 공지사항이 없습니다.'}
-              </p>
-            )}
-            <MainNoticeList
-              notices={notices}
-              fallbackNotices={[]}
-              maxCount={NOTICE_PREVIEW_COUNT}
-            />
-          </div>
-        </div>
-      </section>
-
       <section className="section" id="contact" aria-labelledby="contactTitle">
-        <div className="wrap two-col" data-reveal>
-          <ParticipationChecklist />
-
+        <div className="wrap" data-reveal>
           <EventContactCard currentEvent={currentEvent} />
         </div>
 

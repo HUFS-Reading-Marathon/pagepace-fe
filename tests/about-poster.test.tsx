@@ -92,8 +92,20 @@ describe('행사안내 공식 포스터', () => {
     expect(failed).not.toContain('행사 일정');
   });
 
-  it('메인페이지의 행사 개요 카드는 포스터 없이 기존 구조를 그대로 쓴다', () => {
-    const html = renderToStaticMarkup(<EventAboutCard courseCount={3} />);
+  it('제6회 메인 행사개요에는 참가대상, 운영코스, 학부생 시상과 선착순 기념품을 안내한다', () => {
+    const html = renderToStaticMarkup(<EventAboutCard roundNo={6} courseCount={3} />);
+    for (const label of ['참가대상', '참여방법', '운영코스', '참여혜택']) {
+      expect(html).toContain(`<dt>${label}</dt>`);
+    }
+    expect(html).toContain('학부생에 한하여 지급');
+    expect(html).toContain('풀코스(42,195m)');
+    expect(html).toContain('기념품 증정(선착순)');
+  });
+
+  it('다른 회차에는 해당 회차 코스 수와 일반 소개를 보여 준다', () => {
+    const html = renderToStaticMarkup(<EventAboutCard roundNo={7} courseCount={2} />);
+    expect(html).toContain('2개 코스');
+    expect(html).not.toContain('기념품');
     expect(html).toContain('official-card about-card');
     expect(html).toContain('about-highlight');
     expect(html).not.toContain('poster');
