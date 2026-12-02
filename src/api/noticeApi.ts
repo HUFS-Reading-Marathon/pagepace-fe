@@ -1,4 +1,14 @@
-import { ApiError, apiRequest } from './apiClient';
+import { ApiError, apiRequest, requestBlob } from './apiClient';
+
+export const NOTICE_PUBLIC_AUTHOR = '학술정보팀';
+
+export type NoticeAttachment = {
+  attachmentId: number;
+  inlineKey?: string | null;
+  fileName: string;
+  contentType: string;
+  size: number;
+};
 
 export type NoticeColor = 'DEFAULT' | 'NAVY' | 'RED';
 
@@ -10,6 +20,7 @@ export type Notice = {
   pinned: boolean;
   visible: boolean;
   authorName: string;
+  attachments?: NoticeAttachment[];
   publishedAt: string | null;
   updatedAt: string;
 };
@@ -19,7 +30,35 @@ export type NoticeRequest = Pick<Notice, 'title' | 'content' | 'bodyColor' | 'pi
 const NOTICES_PATH = '/api/notices';
 const ADMIN_NOTICES_PATH = '/api/admin/notices';
 
-function jsonOptions(method: 'POST' | 'PATCH', body: NoticeRequest): RequestInit {
+type AttachmentChanges = {
+  keepAttachmentIds: number[];
+  files: File[];
+  fileInlineKeys?: (string | null)[];
+};
+
+function saveOptions(
+  method: 'POST' | 'PATCH',
+  body: NoticeRequest,
+  changes?: AttachmentChanges,
+): RequestInit {
+  if (changes) {
+    const form = new FormData();
+    form.append(
+      'notice',
+      new Blob(
+        [
+          JSON.stringify({
+            ...body,
+            keepAttachmentIds: changes.keepAttachmentIds,
+            fileInlineKeys: changes.fileInlineKeys,
+          }),
+        ],
+        { type: 'application/json' },
+      ),
+    );
+    changes.files.forEach((file) => form.append('files', file));
+    return { method, body: form };
+  }
   return {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -57,16 +96,36 @@ export async function getAdminNotices() {
   return notices ?? [];
 }
 
-export function createAdminNotice(request: NoticeRequest) {
-  return apiRequest<Notice>(ADMIN_NOTICES_PATH, jsonOptions('POST', request));
+export function createAdminNotice(request: NoticeRequest, changes?: AttachmentChanges) {
+  return apiRequest<Notice>(ADMIN_NOTICES_PATH, saveOptions('POST', request, changes));
 }
 
-export function updateAdminNotice(noticeId: number, request: NoticeRequest) {
-  return apiRequest<Notice>(`${ADMIN_NOTICES_PATH}/${noticeId}`, jsonOptions('PATCH', request));
+export function updateAdminNotice(
+  noticeId: number,
+  request: NoticeRequest,
+  changes?: AttachmentChanges,
+) {
+  return apiRequest<Notice>(
+    `${ADMIN_NOTICES_PATH}/${noticeId}`,
+    saveOptions('PATCH', request, changes),
+  );
 }
 
 export function deleteAdminNotice(noticeId: number) {
   return apiRequest<null>(`${ADMIN_NOTICES_PATH}/${noticeId}`, {
     method: 'DELETE',
+  });
+}
+
+export function getNoticeAttachment(
+  noticeId: number,
+  attachmentId: number,
+  admin: boolean,
+  signal?: AbortSignal,
+) {
+  const base = admin ? ADMIN_NOTICES_PATH : NOTICES_PATH;
+  return requestBlob(`${base}/${noticeId}/attachments/${attachmentId}`, {
+    skipAuth: !admin,
+    signal,
   });
 }

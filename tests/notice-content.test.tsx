@@ -1,13 +1,22 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { JSONContent } from '@tiptap/core';
+import { getSchema, type JSONContent } from '@tiptap/core';
 import NoticeBody from '../src/components/notices/NoticeBody';
 import NoticeMarkdownContent from '../src/components/notices/NoticeMarkdownContent';
-import { parseNoticeMarkdown, serializeNoticeDoc } from '../src/components/notices/noticeMarkdown';
+import {
+  parseNoticeMarkdown,
+  serializeNoticeDoc,
+  parseStoredNotice,
+  serializeStoredNotice,
+  createNoticeExtensions,
+} from '../src/components/notices/noticeMarkdown';
 import {
   NOTICE_MARKDOWN_MARKER,
+  NOTICE_STYLED_MARKER,
+  readStyledNotice,
   getNoticeContentFormat,
+  getNoticeImageKeys,
   getSafeNoticeHref,
   plainTextToNoticeDoc,
   stripNoticeMarker,
@@ -123,6 +132,104 @@ describe('공지 본문 형식', () => {
       ],
     };
     expect(outline(roundTrip(doc))).toEqual(outline(doc));
+  });
+});
+
+describe('선택한 글자 서식 저장과 표시', () => {
+  const schema = getSchema(createNoticeExtensions());
+  it('선택한 구간에만 크기와 색을 보존하고 검색에는 표시된 문장만 사용한다', () => {
+    const marks = [
+      { type: 'noticeColor', attrs: { color: 'blue' } },
+      { type: 'noticeSize', attrs: { size: 24 } },
+      { type: 'bold' },
+      { type: 'link', attrs: { href: '/notices' } },
+    ];
+    const doc = {
+      type: 'doc',
+      content: [paragraph(text('안내 '), { ...text('서류'), marks }, text(' 접수'))],
+    };
+    const stored = serializeStoredNotice(doc);
+    expect(getNoticeContentFormat(stored)).toBe('styled');
+    expect(parseStoredNotice(stored)).toEqual(doc);
+    expect(() => schema.nodeFromJSON(parseStoredNotice(stored)).check()).not.toThrow();
+    expect(stripNoticeMarker(stored)).toBe('안내 서류 접수');
+    const html = renderToStaticMarkup(
+      <NoticeMarkdownContent markdown="" document={parseStoredNotice(stored)} />,
+    );
+    expect(html).toContain('data-notice-color="blue"');
+    expect(html).toContain('data-notice-size="24"');
+    expect(html).toContain('<strong>');
+    expect(html).toContain('href="/notices"');
+    expect(html.startsWith('<p>안내 ')).toBe(true);
+    expect(html.endsWith(' 접수</p>')).toBe(true);
+  });
+
+  it('색과 크기를 모두 지우면 기존 Markdown 형식으로 저장되고, 일반 본문의 특수문자도 보존된다', () => {
+    const plain = '*별* 그대로';
+    expect(parseStoredNotice(plain)).toEqual(plainTextToNoticeDoc(plain));
+    const doc = parseStoredNotice(toStoredNoticeContent('## 제목'));
+    expect(getNoticeContentFormat(serializeStoredNotice(doc))).toBe('markdown');
+    expect(parseStoredNotice(serializeStoredNotice(doc))).toEqual(doc);
+  });
+
+  it('허용하지 않는 노드와 색·크기·링크 속성을 버리고 나머지 본문을 표시한다', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'iframe', attrs: { src: 'javascript:alert(1)' } },
+        paragraph({
+          ...text('<b>공지</b>'),
+          marks: [
+            { type: 'noticeColor', attrs: { color: 'style="bad"' } },
+            { type: 'noticeSize', attrs: { size: 9999 } },
+            { type: 'link', attrs: { href: 'javascript:alert(1)' } },
+            { type: 'noticeColor', attrs: { color: 'red', onclick: 'unexpected' } },
+          ],
+        }),
+      ],
+    };
+    const stored = NOTICE_STYLED_MARKER + '\n' + JSON.stringify(doc);
+    const clean = parseStoredNotice(stored);
+    const html = renderToStaticMarkup(<NoticeMarkdownContent markdown="" document={clean} />);
+    expect(html).toBe('<p><span data-notice-color="red">&lt;b&gt;공지&lt;/b&gt;</span></p>');
+    expect(readStyledNotice(NOTICE_STYLED_MARKER + 'null')).toBeNull();
+    expect(readStyledNotice(NOTICE_STYLED_MARKER + '{')).toBeNull();
+  });
+});
+
+describe('공지 본문 사진', () => {
+  const inlineKey = '9dfdd961-46f8-4eac-b20b-b2d995c92436';
+  const picture = { type: 'noticeImage', attrs: { inlineKey, alt: '도서관 행사 포스터' } };
+
+  it('본문의 사진 순서와 키를 보존하고 사진뿐인 공지도 읽어 온다', () => {
+    for (const blocks of [[paragraph(text('시작')), picture, paragraph(text('끝'))], [picture]]) {
+      const doc = { type: 'doc', content: blocks };
+      const stored = serializeStoredNotice(doc);
+      const parsed = parseStoredNotice(stored);
+      expect(getNoticeContentFormat(stored)).toBe('styled');
+      expect(parsed).toEqual(doc);
+      expect(getNoticeImageKeys(stored)).toEqual(new Set([inlineKey]));
+      expect(() => getSchema(createNoticeExtensions()).nodeFromJSON(parsed).check()).not.toThrow();
+    }
+  });
+
+  it('이 공지에 연결된 파일만 찾으며 저장된 외부 주소나 잘못된 키는 이미지로 렌더링하지 않는다', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'noticeImage', attrs: { inlineKey: 'https://example.org/photo.png' } },
+        {
+          type: 'noticeImage',
+          attrs: { ...picture.attrs, src: 'https://example.org/tracker.png' },
+        },
+      ],
+    };
+    const parsed = parseStoredNotice(NOTICE_STYLED_MARKER + '\n' + JSON.stringify(doc));
+    expect(parsed.content).toEqual([picture]);
+    const html = renderToStaticMarkup(<NoticeMarkdownContent markdown="" document={parsed} />);
+    expect(html).toContain('본문 사진을 찾을 수 없습니다.');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('example.org');
   });
 });
 

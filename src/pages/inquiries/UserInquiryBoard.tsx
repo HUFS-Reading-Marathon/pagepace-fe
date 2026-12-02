@@ -3,7 +3,12 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { isAdminRole, useAuth } from '../../auth';
 import { getApiErrorMessage } from '../../api/apiClient';
-import { loadInquiries, type Inquiry, type InquiryListing } from '../../api/inquiryApi';
+import {
+  INQUIRIES_PER_PAGE,
+  loadInquiries,
+  type Inquiry,
+  type InquiryListing,
+} from '../../api/inquiryApi';
 import UserPageHeader from '../../components/layout/UserPageHeader';
 import UserBookInquiryList from './UserBookInquiryList';
 import { formatKoDateKey } from '../../utils/date';
@@ -55,7 +60,7 @@ function Panel({ id, open, children }: { id: string; open: boolean; children: Re
   );
 }
 
-function FaqItem({ item }: { item: Inquiry }) {
+function FaqItem({ item, number }: { item: Inquiry; number: number }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   return (
@@ -68,9 +73,7 @@ function FaqItem({ item }: { item: Inquiry }) {
           aria-controls={panelId}
           onClick={() => setOpen((value) => !value)}
         >
-          <span className="inquiry-board__faq-mark" aria-hidden="true">
-            Q
-          </span>
+          <span className="inquiry-board__faq-number">{number}</span>
           <span className="inquiry-board__title">{item.title}</span>
           <Chevron />
         </button>
@@ -148,6 +151,7 @@ export default function UserInquiryBoard() {
   const [result, setResult] = useState<{
     scope: string;
     key: string;
+    page: number;
     rows?: InquiryListing;
     error?: string;
   }>();
@@ -172,13 +176,14 @@ export default function UserInquiryBoard() {
           });
           return;
         }
-        setResult({ scope, key, rows });
+        setResult({ scope, key, page, rows });
       })
       .catch((error) => {
         if (current)
           setResult((previous) => ({
             scope,
             key,
+            page: previous?.scope === scope ? previous.page : page,
             rows: previous?.scope === scope ? previous.rows : undefined,
             error: getApiErrorMessage(error, '목록을 불러오지 못했습니다.'),
           }));
@@ -297,9 +302,13 @@ export default function UserInquiryBoard() {
                 className={`inquiry-board__list${view === 'faq' ? ' is-faq' : ''}`}
                 aria-label={USER_VIEW_LABELS[view]}
               >
-                {rows.items.map((item) =>
+                {rows.items.map((item, index) =>
                   view === 'faq' ? (
-                    <FaqItem key={item.id} item={item} />
+                    <FaqItem
+                      key={item.id}
+                      item={item}
+                      number={(result?.page ?? page) * INQUIRIES_PER_PAGE + index + 1}
+                    />
                   ) : (
                     <QuestionItem key={item.id} item={item} mine={view === 'mine'} />
                   ),

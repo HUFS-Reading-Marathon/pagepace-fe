@@ -69,13 +69,6 @@ export const QUICK_LINKS: QuickLink[] = [
   { eyebrow: '진행 상황', title: '대회 현황 보기', href: '/status' },
 ];
 
-export const SUMMARY_ITEMS: [string, string][] = [
-  ['환산기준', '책 1쪽을 5m로 환산'],
-  ['기록방법', '독서일지에 도서 정보와 읽은 페이지 수 입력'],
-  ['서평작성', '도서관 홈페이지 로그인 후 해당 도서 상세페이지에서 작성'],
-  ['결과확인', '누적 거리와 코스별 완주 여부를 대회 현황에서 확인'],
-];
-
 export const FALLBACK_COURSES: CourseRow[] = [
   {
     name: '단축코스',

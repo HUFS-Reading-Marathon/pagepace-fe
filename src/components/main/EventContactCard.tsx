@@ -6,18 +6,23 @@ import type { CurrentEvent } from '../../api/eventApi';
  * 카카오톡 오픈채팅은 더 이상 안내하지 않습니다(서버의 kakaoOpenChatUrl 값은 그대로 둡니다).
  */
 export default function EventContactCard({ currentEvent }: { currentEvent: CurrentEvent | null }) {
-  const contactPhone = currentEvent?.contactPhone?.trim() ?? '';
-  const contactEmail = currentEvent?.contactEmail?.trim() ?? '';
+  const sixthRound = currentEvent?.roundNo === 6;
+  const contactPhone = currentEvent?.contactPhone?.trim() || (sixthRound ? '031-330-4129' : '');
+  const savedEmail = currentEvent?.contactEmail?.trim() ?? '';
+  const contactEmail =
+    sixthRound && (!savedEmail || savedEmail.toLowerCase() === 'jhpark@hufs.ac.kr')
+      ? 'hufslib@hufs.ac.kr'
+      : savedEmail;
 
   return (
     <div className="contact-card">
-      <h3 id="contactTitle">문의 및 운영 정보</h3>
+      <h2 id="contactTitle">문의 및 운영 정보</h2>
 
       <div className="contact-grid">
         {contactPhone && (
           <div className="contact-item">
             <span>전화 문의</span>
-            <b>{contactPhone}</b>
+            <a href={`tel:${contactPhone}`}>{contactPhone}</a>
           </div>
         )}
         {contactEmail && (

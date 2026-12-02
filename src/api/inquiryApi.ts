@@ -42,7 +42,7 @@ export async function loadInquiryPage(
   page: number,
   oldestFirst: boolean,
 ) {
-  if (!oldestFirst) return loadInquiries(view, admin, q, page);
+  if (!oldestFirst || view === 'faq') return loadInquiries(view, admin, q, page);
   const first = await loadInquiries(view, admin, q, 0);
   if (page >= first.pages) return { ...first, items: [] };
   const end = first.total - page * INQUIRIES_PER_PAGE;
@@ -88,5 +88,31 @@ function write(path: string, method: string, data: object) {
 export function deleteFaq(item: Inquiry) {
   return apiRequest(`/api/admin/inquiries/faqs/${item.id}?version=${item.version}`, {
     method: 'DELETE',
+  });
+}
+
+export async function loadFaqsForOrdering() {
+  const first = await loadInquiries('faq', true, '', 0);
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, first.pages - 1) }, (_, i) =>
+      loadInquiries('faq', true, '', i + 1),
+    ),
+  );
+  const items = [first, ...rest].flatMap((page) => page.items);
+  if (
+    rest.some((page) => page.total !== first.total) ||
+    items.length !== first.total ||
+    new Set(items.map((item) => item.id)).size !== first.total
+  ) {
+    throw new ApiError('FAQ 목록이 변경되었습니다. 다시 불러와 주세요.', 409);
+  }
+  return items;
+}
+
+export function saveFaqOrder(previousIds: number[], orderedIds: number[]) {
+  return apiRequest<null>('/api/admin/inquiries/faqs/order', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ previousIds, orderedIds }),
   });
 }

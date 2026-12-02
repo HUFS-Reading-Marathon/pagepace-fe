@@ -84,6 +84,21 @@ describe('문의 및 운영 정보', () => {
     kakaoOpenChatUrl: 'https://open.kakao.com/o/example',
   } as CurrentEvent;
 
+  it.each([
+    [6, 'jhpark@hufs.ac.kr', 'hufslib@hufs.ac.kr'],
+    [6, '', 'hufslib@hufs.ac.kr'],
+    [6, 'new-library@example.com', 'new-library@example.com'],
+    [7, 'jhpark@hufs.ac.kr', 'jhpark@hufs.ac.kr'],
+  ] as const)('제%d회에 등록된 %s 주소를 %s로 안내한다', (roundNo, contactEmail, expected) => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <EventContactCard currentEvent={{ ...event, roundNo, contactEmail }} />
+      </MemoryRouter>,
+    );
+    expect(html).toContain(`href="mailto:${expected}"`);
+    expect(html).toContain(`href="tel:${event.contactPhone}"`);
+  });
+
   it('전화·이메일·소속과 문의 게시판 바로가기를 보이고, 오픈채팅은 보이지 않는다', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>

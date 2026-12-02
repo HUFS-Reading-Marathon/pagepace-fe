@@ -2,10 +2,12 @@ import ContentSkeleton from '../../components/layout/ContentSkeleton';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { ApiError, getApiErrorMessage } from '../../api/apiClient';
-import { getNotice, type Notice } from '../../api/noticeApi';
+import { getNotice, NOTICE_PUBLIC_AUTHOR, type Notice } from '../../api/noticeApi';
 import { formatKoDateTime24 } from '../../utils/date';
 import './notices.css';
 import NoticeBody from '../../components/notices/NoticeBody';
+import NoticeAttachments from '../../components/notices/NoticeAttachments';
+import { NoticeImageSources } from '../../components/notices/NoticeImageSources';
 import { noticeDate, type NoticeLinkState } from './noticeBoard';
 import './notice-board.css';
 
@@ -60,11 +62,16 @@ function NoticeDetailPage() {
             <span>{notice.pinned ? '중요 공지' : '공지사항'}</span>
             <h1>{notice.title}</h1>
             <p>
-              {notice.authorName} ·{' '}
+              {NOTICE_PUBLIC_AUTHOR} ·{' '}
               <time dateTime={noticeDate(notice)}>{formatKoDateTime24(noticeDate(notice))}</time>
             </p>
           </header>
-          <NoticeBody content={notice.content} color={notice.bodyColor} />
+          <NoticeImageSources.Provider
+            value={{ noticeId: notice.noticeId, attachments: notice.attachments }}
+          >
+            <NoticeBody content={notice.content} color={notice.bodyColor} />
+          </NoticeImageSources.Provider>
+          <NoticeAttachments noticeId={notice.noticeId} attachments={notice.attachments} />
         </article>
       ) : (
         <ContentSkeleton variant="detail" label="공지사항을 불러오고 있습니다." />

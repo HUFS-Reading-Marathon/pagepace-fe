@@ -185,7 +185,7 @@
 }
 
 .inquiry-board__toggle--faq {
-  grid-template-columns: 20px minmax(0, 1fr) 16px;
+  grid-template-columns: minmax(3ch, max-content) minmax(0, 1fr) 16px;
   gap: 12px;
 }
 
@@ -212,7 +212,8 @@
   overflow-wrap: anywhere;
 }
 
-.inquiry-board__faq-mark {
+.inquiry-board__faq-number {
+  font-variant-numeric: tabular-nums;
   color: var(--navy-strong);
   font-size: 15px;
   font-weight: 700;
@@ -666,7 +667,7 @@
   }
 
   .inquiry-board__toggle--faq {
-    grid-template-columns: 18px minmax(0, 1fr) 16px;
+    grid-template-columns: minmax(3ch, max-content) minmax(0, 1fr) 16px;
   }
 
   .inquiry-board__panel[data-open] .inquiry-board__panel-inner {

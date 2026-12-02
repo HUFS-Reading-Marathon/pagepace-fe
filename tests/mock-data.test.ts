@@ -182,6 +182,97 @@ describe('목 API', () => {
     expect(unknown.status).toBe(501);
   });
 
+  it('공개 공지에는 학술정보팀만 보이고, 비공개 첨부는 관리자만 조회한다', async () => {
+    const token = await login();
+    const init = { title: '첨부 확인', content: '본문', pinned: false, visible: false };
+    const multipart = new FormData();
+    multipart.append('notice', new Blob([JSON.stringify(init)], { type: 'application/json' }));
+    multipart.append('files', new File(['%PDF-1.7'], '신청서.pdf', { type: 'application/pdf' }));
+    const { payload } = await call('/api/admin/notices', {
+      method: 'POST',
+      token,
+      body: multipart,
+    });
+    const notice = payload.data;
+    expect(notice.attachments).toHaveLength(1);
+    const attachment = notice.attachments[0];
+    expect(attachment.fileName).toBe('신청서.pdf');
+    const path = `/notices/${notice.noticeId}/attachments/${attachment.attachmentId}`;
+    const headers = { Authorization: `Bearer ${token}` };
+    expect((await handleMockRequest('/api' + path)).status).toBe(404);
+    expect((await handleMockRequest('/api/admin' + path)).status).toBe(401);
+    const privateFile = await handleMockRequest('/api/admin' + path, { headers });
+    expect(await privateFile.text()).toBe('%PDF-1.7');
+    expect(privateFile.headers.get('Content-Disposition')).toContain('attachment;');
+    const editUrl = `/api/admin/notices/${notice.noticeId}`;
+    await call(editUrl, { token, method: 'PATCH', ...json({ ...init, visible: true }) });
+    const published = await call(`/api/notices/${notice.noticeId}`);
+    expect(published.payload.data.authorName).toBe('학술정보팀');
+    expect(
+      (await call('/api/notices')).payload.data.every(
+        (n: { authorName: string }) => n.authorName === '학술정보팀',
+      ),
+    ).toBe(true);
+    const publicFile = await handleMockRequest('/api' + path);
+    expect(publicFile.headers.get('Content-Type')).toBe('application/pdf');
+    expect(await publicFile.text()).toBe('%PDF-1.7');
+    multipart.delete('files');
+    multipart.set('notice', JSON.stringify({ ...init, visible: true, keepAttachmentIds: [] }));
+    const updated = await call(editUrl, { token, method: 'PATCH', body: multipart });
+    expect(updated.payload.data.attachments).toEqual([]);
+    expect((await handleMockRequest('/api' + path)).status).toBe(404);
+  });
+
+  it('관리자가 저장한 FAQ 순서를 공개 질문에만 적용하고 오래된 순서로 덮어쓰지 않는다', async () => {
+    const token = await login();
+    const adminPath = '/api/admin/inquiries?kind=FAQ';
+    const publicPath = '/api/inquiries?kind=FAQ';
+    const savePath = '/api/admin/inquiries/faqs/order';
+    const { items } = (await call(adminPath, { token })).payload.data as {
+      items: { id: number; publicEntry: boolean }[];
+    };
+    const previousIds = items.map((item) => item.id);
+    const orderedIds = [...previousIds].reverse();
+    const save = (previous: number[], next: number[]) =>
+      call(savePath, {
+        token,
+        method: 'PUT',
+        ...json({ previousIds: previous, orderedIds: next }),
+      });
+    expect((await save(previousIds, orderedIds)).status).toBe(200);
+    const published = (await call(publicPath)).payload.data.items as { id: number }[];
+    expect(published.map((item) => item.id)).toEqual(
+      items
+        .toReversed()
+        .filter((item) => item.publicEntry)
+        .map((item) => item.id),
+    );
+    expect((await save(previousIds, orderedIds)).status).toBe(409);
+    expect(
+      (
+        await save(
+          orderedIds,
+          orderedIds.map(() => orderedIds[0]),
+        )
+      ).status,
+    ).toBe(400);
+  });
+
+  it('종류가 다른 파일을 사진으로 올리면 공지가 저장되지 않는다', async () => {
+    const token = await login();
+    const boardBefore = (await call('/api/admin/notices', { token })).payload.data;
+    const multipart = new FormData();
+    multipart.set(
+      'notice',
+      JSON.stringify({ title: '잘못된 첨부', content: '본문', visible: true }),
+    );
+    multipart.set('files', new File(['일반 문서'], '사진.png', { type: 'image/png' }));
+    const rejected = await call('/api/admin/notices', { token, method: 'POST', body: multipart });
+    expect(rejected.status).toBe(400);
+    expect(rejected.payload.code).toBe('INVALID_NOTICE_ATTACHMENT');
+    expect((await call('/api/admin/notices', { token })).payload.data).toEqual(boardBefore);
+  });
+
   it('공지 저장은 목 상태에만 남고 초기화하면 처음 상태로 돌아간다', async () => {
     const token = await login();
     const created = await call('/api/admin/notices', {

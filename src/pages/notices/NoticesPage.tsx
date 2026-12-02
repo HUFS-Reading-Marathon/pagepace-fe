@@ -2,7 +2,7 @@ import ContentSkeleton from '../../components/layout/ContentSkeleton';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { getApiErrorMessage } from '../../api/apiClient';
-import { getNotices, type Notice } from '../../api/noticeApi';
+import { getNotices, NOTICE_PUBLIC_AUTHOR, type Notice } from '../../api/noticeApi';
 import UserPageHeader from '../../components/layout/UserPageHeader';
 import { formatKoDateKey } from '../../utils/date';
 import {
@@ -133,7 +133,7 @@ export default function NoticesPage() {
                     <span className="notice-board__body">
                       <span className="notice-board__title">{notice.title}</span>
                       <span className="notice-board__meta">
-                        {notice.authorName && <span>{notice.authorName}</span>}
+                        <span>{NOTICE_PUBLIC_AUTHOR}</span>
                         <time dateTime={noticeDate(notice)}>
                           {formatKoDateKey(noticeDate(notice).slice(0, 10))}
                         </time>
