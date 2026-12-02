@@ -4,6 +4,7 @@ export const NOTICE_PUBLIC_AUTHOR = '학술정보팀';
 
 export type NoticeAttachment = {
   attachmentId: number;
+  inlineKey?: string | null;
   fileName: string;
   contentType: string;
   size: number;
@@ -29,7 +30,11 @@ export type NoticeRequest = Pick<Notice, 'title' | 'content' | 'bodyColor' | 'pi
 const NOTICES_PATH = '/api/notices';
 const ADMIN_NOTICES_PATH = '/api/admin/notices';
 
-type AttachmentChanges = { keepAttachmentIds: number[]; files: File[] };
+type AttachmentChanges = {
+  keepAttachmentIds: number[];
+  files: File[];
+  fileInlineKeys?: (string | null)[];
+};
 
 function saveOptions(
   method: 'POST' | 'PATCH',
@@ -40,9 +45,16 @@ function saveOptions(
     const form = new FormData();
     form.append(
       'notice',
-      new Blob([JSON.stringify({ ...body, keepAttachmentIds: changes.keepAttachmentIds })], {
-        type: 'application/json',
-      }),
+      new Blob(
+        [
+          JSON.stringify({
+            ...body,
+            keepAttachmentIds: changes.keepAttachmentIds,
+            fileInlineKeys: changes.fileInlineKeys,
+          }),
+        ],
+        { type: 'application/json' },
+      ),
     );
     changes.files.forEach((file) => form.append('files', file));
     return { method, body: form };

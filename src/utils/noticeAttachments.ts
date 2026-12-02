@@ -3,7 +3,12 @@ export const NOTICE_DOCUMENT_ACCEPT = '.pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.pp
 export const NOTICE_FILE_ACCEPT = NOTICE_IMAGE_ACCEPT + ',' + NOTICE_DOCUMENT_ACCEPT;
 
 const extensions = new Set(NOTICE_FILE_ACCEPT.split(','));
+const imageExtensions = new Set(NOTICE_IMAGE_ACCEPT.split(','));
 const MIB = 1024 * 1024;
+
+export function isNoticeImageFile(file: File) {
+  return imageExtensions.has(file.name.slice(file.name.lastIndexOf('.')).toLowerCase());
+}
 
 export function validateNoticeFiles(existing: ReadonlyArray<{ size: number }>, files: File[]) {
   if (existing.length + files.length > 5)

@@ -499,6 +499,11 @@
   font-weight: var(--admin-fw-semibold);
 }
 
+.admin-notice-files.is-dragging {
+  border-color: var(--navy-strong);
+  background: var(--blue-10);
+}
+
 .admin-notice-files__actions {
   display: flex;
   flex-wrap: wrap;

@@ -16,6 +16,7 @@ import {
   NOTICE_STYLED_MARKER,
   readStyledNotice,
   getNoticeContentFormat,
+  getNoticeImageKeys,
   getSafeNoticeHref,
   plainTextToNoticeDoc,
   stripNoticeMarker,
@@ -193,6 +194,42 @@ describe('선택한 글자 서식 저장과 표시', () => {
     expect(html).toBe('<p><span data-notice-color="red">&lt;b&gt;공지&lt;/b&gt;</span></p>');
     expect(readStyledNotice(NOTICE_STYLED_MARKER + 'null')).toBeNull();
     expect(readStyledNotice(NOTICE_STYLED_MARKER + '{')).toBeNull();
+  });
+});
+
+describe('공지 본문 사진', () => {
+  const inlineKey = '9dfdd961-46f8-4eac-b20b-b2d995c92436';
+  const picture = { type: 'noticeImage', attrs: { inlineKey, alt: '도서관 행사 포스터' } };
+
+  it('본문의 사진 순서와 키를 보존하고 사진뿐인 공지도 읽어 온다', () => {
+    for (const blocks of [[paragraph(text('시작')), picture, paragraph(text('끝'))], [picture]]) {
+      const doc = { type: 'doc', content: blocks };
+      const stored = serializeStoredNotice(doc);
+      const parsed = parseStoredNotice(stored);
+      expect(getNoticeContentFormat(stored)).toBe('styled');
+      expect(parsed).toEqual(doc);
+      expect(getNoticeImageKeys(stored)).toEqual(new Set([inlineKey]));
+      expect(() => getSchema(createNoticeExtensions()).nodeFromJSON(parsed).check()).not.toThrow();
+    }
+  });
+
+  it('이 공지에 연결된 파일만 찾으며 저장된 외부 주소나 잘못된 키는 이미지로 렌더링하지 않는다', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'noticeImage', attrs: { inlineKey: 'https://example.org/photo.png' } },
+        {
+          type: 'noticeImage',
+          attrs: { ...picture.attrs, src: 'https://example.org/tracker.png' },
+        },
+      ],
+    };
+    const parsed = parseStoredNotice(NOTICE_STYLED_MARKER + '\n' + JSON.stringify(doc));
+    expect(parsed.content).toEqual([picture]);
+    const html = renderToStaticMarkup(<NoticeMarkdownContent markdown="" document={parsed} />);
+    expect(html).toContain('본문 사진을 찾을 수 없습니다.');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('example.org');
   });
 });
 

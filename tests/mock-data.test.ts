@@ -223,6 +223,41 @@ describe('목 API', () => {
     expect((await handleMockRequest('/api' + path)).status).toBe(404);
   });
 
+  it('관리자가 저장한 FAQ 순서를 공개 질문에만 적용하고 오래된 순서로 덮어쓰지 않는다', async () => {
+    const token = await login();
+    const adminPath = '/api/admin/inquiries?kind=FAQ';
+    const publicPath = '/api/inquiries?kind=FAQ';
+    const savePath = '/api/admin/inquiries/faqs/order';
+    const { items } = (await call(adminPath, { token })).payload.data as {
+      items: { id: number; publicEntry: boolean }[];
+    };
+    const previousIds = items.map((item) => item.id);
+    const orderedIds = [...previousIds].reverse();
+    const save = (previous: number[], next: number[]) =>
+      call(savePath, {
+        token,
+        method: 'PUT',
+        ...json({ previousIds: previous, orderedIds: next }),
+      });
+    expect((await save(previousIds, orderedIds)).status).toBe(200);
+    const published = (await call(publicPath)).payload.data.items as { id: number }[];
+    expect(published.map((item) => item.id)).toEqual(
+      items
+        .toReversed()
+        .filter((item) => item.publicEntry)
+        .map((item) => item.id),
+    );
+    expect((await save(previousIds, orderedIds)).status).toBe(409);
+    expect(
+      (
+        await save(
+          orderedIds,
+          orderedIds.map(() => orderedIds[0]),
+        )
+      ).status,
+    ).toBe(400);
+  });
+
   it('종류가 다른 파일을 사진으로 올리면 공지가 저장되지 않는다', async () => {
     const token = await login();
     const boardBefore = (await call('/api/admin/notices', { token })).payload.data;

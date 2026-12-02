@@ -18,6 +18,7 @@ import { formatKoDateKey } from '../../utils/date';
 import SortHeaderButton from '../../components/admin/table/SortHeaderButton';
 import AdminBookRequestsPanel from '../../components/admin/bookRequests/AdminBookRequestsPanel';
 import InquiryAnswerEditor from './InquiryAnswerEditor';
+import FaqOrderEditor from './FaqOrderEditor';
 import '../../styles/admin-participants.css';
 import './inquiries.css';
 
@@ -162,10 +163,14 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
   const q = params.get('q') ?? '';
   const sortParam = params.get('sort');
   const oldestFirst =
-    admin && (sortParam === 'oldest' || (sortParam !== 'newest' && view === 'pending'));
+    admin &&
+    view !== 'faq' &&
+    (sortParam === 'oldest' || (sortParam !== 'newest' && view === 'pending'));
   const parsedPage = Number(params.get('page') ?? 0);
   const page = Number.isSafeInteger(parsedPage) && parsedPage >= 0 ? parsedPage : 0;
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [ordering, setOrdering] = useState(false);
+  const orderTrigger = useRef<HTMLButtonElement>(null);
   const [tick, setTick] = useState(0);
   const [status, setStatus] = useState('');
   const [removing, setRemoving] = useState<number | null>(null);
@@ -224,8 +229,13 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
     if (index) values.set('page', String(index));
     if (search) values.set('q', search);
     setParams(values);
+    setOrdering(false);
     setEditor(null);
     setStatus('');
+  }
+  function closeOrderEditor() {
+    setOrdering(false);
+    requestAnimationFrame(() => orderTrigger.current?.focus());
   }
   function saved(message: string) {
     if (editor?.type === 'ask') change('mine');
@@ -307,7 +317,7 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
           </button>
         ))}
       </nav>
-      {faq && (
+      {faq && !ordering && (
         <p className="qa-faq-info">
           <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
             <circle cx="10" cy="10" r="7.25" />
@@ -321,7 +331,17 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
       ) : (
         <>
           {status && <p role="status">{status}</p>}
-          {editor?.type === 'answer' && editor.item ? (
+          {faq && ordering ? (
+            <FaqOrderEditor
+              onCancel={closeOrderEditor}
+              onSaved={() => {
+                closeOrderEditor();
+                change('faq');
+                setStatus('FAQ 순서를 저장했습니다.');
+                setTick((value) => value + 1);
+              }}
+            />
+          ) : editor?.type === 'answer' && editor.item ? (
             <InquiryAnswerEditor
               key={'answer' + editor.item.id}
               item={editor.item}
@@ -377,13 +397,26 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
                   </button>
                 )}
                 {faq && (
-                  <button
-                    type="button"
-                    className="admin-button admin-button--primary qa-faq-register"
-                    onClick={() => setEditor({ type: 'faq', item: null })}
-                  >
-                    + FAQ 등록
-                  </button>
+                  <div className="qa-faq-management">
+                    <button
+                      ref={orderTrigger}
+                      type="button"
+                      className="admin-button"
+                      onClick={() => {
+                        setStatus('');
+                        setOrdering(true);
+                      }}
+                    >
+                      순서 변경
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-button admin-button--primary qa-faq-register"
+                      onClick={() => setEditor({ type: 'faq', item: null })}
+                    >
+                      + FAQ 등록
+                    </button>
+                  </div>
                 )}
               </form>
               {error && (
@@ -424,18 +457,23 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
                                 작성자
                               </th>
                             )}
-                            {/* 서버 목록은 페이지 단위라 등록일(최신순·오래된 순)만 전체 정렬할 수 있습니다. */}
-                            <th
-                              scope="col"
-                              className="qa-date"
-                              aria-sort={oldestFirst ? 'ascending' : 'descending'}
-                            >
-                              <SortHeaderButton
-                                label="등록일"
-                                direction={oldestFirst ? 'ascending' : 'descending'}
-                                onSort={() => change(view, 0, q, !oldestFirst)}
-                              />
-                            </th>
+                            {faq ? (
+                              <th scope="col" className="qa-date">
+                                등록일
+                              </th>
+                            ) : (
+                              <th
+                                scope="col"
+                                className="qa-date"
+                                aria-sort={oldestFirst ? 'ascending' : 'descending'}
+                              >
+                                <SortHeaderButton
+                                  label="등록일"
+                                  direction={oldestFirst ? 'ascending' : 'descending'}
+                                  onSort={() => change(view, 0, q, !oldestFirst)}
+                                />
+                              </th>
+                            )}
                             <th scope="col" className="qa-visible">
                               공개 여부
                             </th>

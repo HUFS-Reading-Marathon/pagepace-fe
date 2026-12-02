@@ -7,6 +7,7 @@ import { formatKoDateTime24 } from '../../utils/date';
 import './notices.css';
 import NoticeBody from '../../components/notices/NoticeBody';
 import NoticeAttachments from '../../components/notices/NoticeAttachments';
+import { NoticeImageSources } from '../../components/notices/NoticeImageSources';
 import { noticeDate, type NoticeLinkState } from './noticeBoard';
 import './notice-board.css';
 
@@ -65,7 +66,11 @@ function NoticeDetailPage() {
               <time dateTime={noticeDate(notice)}>{formatKoDateTime24(noticeDate(notice))}</time>
             </p>
           </header>
-          <NoticeBody content={notice.content} color={notice.bodyColor} />
+          <NoticeImageSources.Provider
+            value={{ noticeId: notice.noticeId, attachments: notice.attachments }}
+          >
+            <NoticeBody content={notice.content} color={notice.bodyColor} />
+          </NoticeImageSources.Provider>
           <NoticeAttachments noticeId={notice.noticeId} attachments={notice.attachments} />
         </article>
       ) : (

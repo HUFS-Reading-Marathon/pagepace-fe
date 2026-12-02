@@ -1,5 +1,15 @@
-import { useState, type ReactNode } from 'react';
-import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
+import { useRef, useState, type ReactNode } from 'react';
+import {
+  EditorContent,
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  useEditor,
+  useEditorState,
+  type Editor,
+  type NodeViewProps,
+} from '@tiptap/react';
+import { closeHistory } from '@tiptap/pm/history';
+import { TextSelection } from '@tiptap/pm/state';
 import type { Mark } from '@tiptap/pm/model';
 import { Placeholder } from '@tiptap/extensions';
 import type { NoticeColor } from '../../../api/noticeApi';
@@ -9,10 +19,13 @@ import {
   serializeStoredNotice,
 } from '../../notices/noticeMarkdown';
 import {
+  getNoticeImageKeys,
   getSafeNoticeHref,
   NOTICE_TEXT_SIZES,
   NOTICE_TEXT_COLORS,
 } from '../../../utils/noticeContent';
+import NoticeInlineImage from '../../notices/NoticeInlineImage';
+import { NOTICE_IMAGE_ACCEPT } from '../../../utils/noticeAttachments';
 import '../../notices/notice-body.css';
 
 export type NoticeEditorChange = { content: string; isEmpty: boolean };
@@ -26,9 +39,10 @@ function toChange(editor: Editor): NoticeEditorChange {
     blocks.pop();
   }
 
+  const content = serializeStoredNotice({ ...doc, content: blocks });
   return {
-    content: serializeStoredNotice({ ...doc, content: blocks }),
-    isEmpty: !editor.getText().trim(),
+    content,
+    isEmpty: !editor.getText().trim() && getNoticeImageKeys(content).size === 0,
   };
 }
 
@@ -62,6 +76,21 @@ function selectedTextStyles(editor: Editor) {
     textSize: sizes.size > 1 ? 'mixed' : ([...sizes][0] ?? ''),
   };
 }
+
+function NoticeImageView({ node }: NodeViewProps) {
+  return (
+    <NodeViewWrapper
+      as="figure"
+      className="notice-body__figure"
+      contentEditable={false}
+      data-drag-handle
+    >
+      <NoticeInlineImage inlineKey={node.attrs.inlineKey} alt={node.attrs.alt} />
+    </NodeViewWrapper>
+  );
+}
+
+const renderImageView = ReactNodeViewRenderer(NoticeImageView);
 
 const ICON = { width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': true } as const;
 const STROKE = {
@@ -111,17 +140,20 @@ export default function NoticeRichEditor({
   color,
   hidden,
   onChange,
+  onAddImages,
 }: {
   initialContent: string;
   color: NoticeColor;
   hidden?: boolean;
   onChange: (change: NoticeEditorChange) => void;
+  onAddImages: (files: File[]) => { inlineKey: string; alt: string }[];
 }) {
+  const imageInput = useRef<HTMLInputElement>(null);
   const [linkDraft, setLinkDraft] = useState<string | null>(null);
   const [linkError, setLinkError] = useState('');
   const editor = useEditor({
     extensions: [
-      ...createNoticeExtensions(),
+      ...createNoticeExtensions(renderImageView),
       Placeholder.configure({ placeholder: '공지 내용을 입력하세요.' }),
     ],
     content: parseStoredNotice(initialContent),
@@ -156,6 +188,36 @@ export default function NoticeRichEditor({
   });
 
   const chain = () => editor.chain().focus();
+
+  function insertImages(files: File[], position?: number) {
+    if (!files.length) return;
+    const images = onAddImages(files);
+    if (!images.length) return;
+    const target = position ?? editor.state.selection;
+    chain()
+      .insertContentAt(
+        target,
+        images.map((attrs) => ({ type: 'noticeImage', attrs })),
+      )
+      .command(({ tr }) => {
+        closeHistory(tr);
+        const lastKey = images[images.length - 1].inlineKey;
+        let after = -1;
+        tr.doc.descendants((node, pos) => {
+          if (node.type.name === 'noticeImage' && node.attrs.inlineKey === lastKey)
+            after = pos + node.nodeSize;
+        });
+        if (after === -1) return false;
+        // 사진 뒤에 이어 쓸 문단이 없으면 같은 실행 취소 단위로 만듭니다.
+        if (!tr.doc.resolve(after).nodeAfter?.isTextblock)
+          tr.insert(after, editor.schema.nodes.paragraph.create());
+        tr.setSelection(TextSelection.create(tr.doc, after + 1));
+        return true;
+      })
+      .scrollIntoView()
+      .run();
+    editor.view.dispatch(closeHistory(editor.state.tr));
+  }
 
   const openLinkForm = () => {
     setLinkError('');
@@ -278,6 +340,33 @@ export default function NoticeRichEditor({
             <path {...STROKE} d="M10 3H6.5M9.5 13H6M9 3 7 13" />
           </svg>
         </ToolButton>
+        <button
+          type="button"
+          className="notice-editor__tool notice-editor__insert-image"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => imageInput.current?.click()}
+          title="커서 위치에 사진 삽입"
+          aria-label="본문에 사진 삽입"
+        >
+          <svg {...ICON}>
+            <rect {...STROKE} x="2" y="2" width="12" height="12" rx="2" />
+            <path {...STROKE} d="m3 12 3.5-4 2.5 2 2-2.5 2.5 3" />
+            <circle cx="10.4" cy="5.3" r="1" fill="currentColor" />
+          </svg>
+          사진 삽입
+        </button>
+        <input
+          hidden
+          type="file"
+          ref={imageInput}
+          accept={NOTICE_IMAGE_ACCEPT}
+          multiple
+          aria-label="본문 사진 선택"
+          onChange={(event) => {
+            insertImages(Array.from(event.target.files ?? []));
+            event.target.value = '';
+          }}
+        />
         <ToolButton label="링크" active={state.link} onClick={openLinkForm}>
           <svg {...ICON}>
             <path
@@ -384,7 +473,29 @@ export default function NoticeRichEditor({
         </div>
       )}
 
-      <div className="notice-editor__surface notice-body notice-body--rich" data-color={color}>
+      <div
+        className="notice-editor__surface notice-body notice-body--rich"
+        data-color={color}
+        onDragOverCapture={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'copy';
+        }}
+        onDropCapture={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const target = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
+          insertImages(Array.from(event.dataTransfer.files), target?.pos);
+        }}
+        onPasteCapture={(event) => {
+          const files = Array.from(event.clipboardData.files);
+          if (!files.length) return;
+          event.preventDefault();
+          event.stopPropagation();
+          insertImages(files);
+        }}
+      >
         <EditorContent editor={editor} />
       </div>
     </div>

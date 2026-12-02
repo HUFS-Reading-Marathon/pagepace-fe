@@ -21,7 +21,14 @@ export function isNoticeTextSize(value: unknown): value is (typeof NOTICE_TEXT_S
   return NOTICE_TEXT_SIZES.some((size) => size === value);
 }
 
-const BLOCKS = ['paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote'];
+export function isNoticeImageKey(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
+  );
+}
+
+const BLOCKS = ['paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote', 'noticeImage'];
 const INLINE = ['text', 'hardBreak'];
 const CHILD_TYPES: Record<string, readonly string[]> = {
   doc: BLOCKS,
@@ -74,6 +81,18 @@ function safeNode(value: unknown, allowed: readonly string[], depth = 0): JSONCo
     return null;
   const type = value.type;
   if (type === 'hardBreak') return { type };
+  if (type === 'noticeImage') {
+    const attrs = isRecord(value.attrs) ? value.attrs : {};
+    return isNoticeImageKey(attrs.inlineKey)
+      ? {
+          type,
+          attrs: {
+            inlineKey: attrs.inlineKey,
+            alt: typeof attrs.alt === 'string' ? attrs.alt.slice(0, 255) : '',
+          },
+        }
+      : null;
+  }
   if (type === 'text') {
     if (typeof value.text !== 'string' || !value.text) return null;
     const uniqueMarks = new Map<string, NoticeMark>();
@@ -120,19 +139,34 @@ export function readStyledNotice(content: string): JSONContent | null {
 }
 
 export function storedStyledNotice(doc: JSONContent): string | null {
-  function hasInlineStyle(node: JSONContent): boolean {
+  function needsStyledFormat(node: JSONContent): boolean {
     return (
+      node.type === 'noticeImage' ||
       !!node.marks?.some((mark) => mark.type === 'noticeSize' || mark.type === 'noticeColor') ||
-      !!node.content?.some(hasInlineStyle)
+      !!node.content?.some(needsStyledFormat)
     );
   }
-  if (!hasInlineStyle(doc)) return null;
+  if (!needsStyledFormat(doc)) return null;
   const safe = safeNode(doc, ['doc']);
-  return safe && hasInlineStyle(safe) ? `${NOTICE_STYLED_MARKER}\n${JSON.stringify(safe)}` : null;
+  return safe && needsStyledFormat(safe)
+    ? `${NOTICE_STYLED_MARKER}\n${JSON.stringify(safe)}`
+    : null;
+}
+
+export function getNoticeImageKeys(content: string): Set<string> {
+  const keys = new Set<string>();
+  const doc = readStyledNotice(content);
+  function visit(node: JSONContent) {
+    if (node.type === 'noticeImage') keys.add(node.attrs!.inlineKey);
+    node.content?.forEach(visit);
+  }
+  if (doc) visit(doc);
+  return keys;
 }
 
 function noticeDocText(node: JSONContent): string {
   if (node.type === 'text') return node.text ?? '';
+  if (node.type === 'noticeImage') return node.attrs?.alt ?? '';
   if (node.type === 'hardBreak') return '\n';
   const separator = node.type === 'paragraph' || node.type === 'heading' ? '' : '\n';
   return (node.content ?? []).map(noticeDocText).join(separator);

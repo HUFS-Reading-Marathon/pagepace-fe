@@ -1,9 +1,10 @@
-import { Mark, type JSONContent } from '@tiptap/core';
+import { Mark, Node, type JSONContent, type NodeViewRenderer } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
 import {
   getSafeNoticeHref,
   getNoticeContentFormat,
+  isNoticeImageKey,
   isNoticeTextColor,
   isNoticeTextSize,
   plainTextToNoticeDoc,
@@ -76,8 +77,39 @@ const noticeSizeMark = Mark.create({
   ],
 });
 
-export function createNoticeExtensions() {
-  return [createNoticeStarterKit(), noticeColorMark, noticeSizeMark];
+const noticeImage = Node.create({
+  name: 'noticeImage',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  addAttributes: () => ({
+    inlineKey: { default: null, rendered: false },
+    alt: { default: '', rendered: false },
+  }),
+  renderHTML: ({ node }) => [
+    'figure',
+    { 'data-notice-image': node.attrs.inlineKey, 'aria-label': node.attrs.alt },
+  ],
+  parseHTML: () => [
+    {
+      tag: 'figure[data-notice-image]',
+      getAttrs: (el) => {
+        const inlineKey = el.dataset.noticeImage;
+        return isNoticeImageKey(inlineKey)
+          ? { inlineKey, alt: el.getAttribute('aria-label') ?? '' }
+          : false;
+      },
+    },
+  ],
+});
+
+export function createNoticeExtensions(imageView?: NodeViewRenderer) {
+  return [
+    createNoticeStarterKit(),
+    noticeColorMark,
+    noticeSizeMark,
+    imageView ? noticeImage.extend({ addNodeView: () => imageView }) : noticeImage,
+  ];
 }
 
 export function parseStoredNotice(content: string): JSONContent {

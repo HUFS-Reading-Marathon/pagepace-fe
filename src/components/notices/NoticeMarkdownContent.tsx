@@ -1,6 +1,7 @@
 import { Fragment, useMemo, type ReactNode } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { getSafeNoticeHref, isNoticeTextColor, isNoticeTextSize } from '../../utils/noticeContent';
+import NoticeInlineImage from './NoticeInlineImage';
 import { parseNoticeMarkdown } from './noticeMarkdown';
 
 /*
@@ -45,6 +46,12 @@ function renderNode(node: JSONContent, key: number): ReactNode {
   switch (node.type) {
     case 'text':
       return renderText(node, key);
+    case 'noticeImage':
+      return (
+        <figure key={key} className="notice-body__figure">
+          <NoticeInlineImage inlineKey={node.attrs!.inlineKey} alt={node.attrs?.alt ?? ''} />
+        </figure>
+      );
     case 'hardBreak':
       return <br key={key} />;
     case 'paragraph':
