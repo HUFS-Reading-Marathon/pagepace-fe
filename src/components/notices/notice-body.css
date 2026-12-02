@@ -68,3 +68,35 @@
   text-underline-offset: 3px;
   overflow-wrap: anywhere;
 }
+
+/* 같은 서식 속성을 작성·미리보기·게시 화면에서 사용합니다. */
+.notice-body--rich [data-notice-color='red'] {
+  color: #b42328;
+}
+.notice-body--rich [data-notice-color='black'] {
+  color: #171717;
+}
+.notice-body--rich [data-notice-color='blue'] {
+  color: #1757a0;
+}
+.notice-body--rich [data-notice-size='10'] {
+  font-size: 10pt;
+}
+.notice-body--rich [data-notice-size='12'] {
+  font-size: 12pt;
+}
+.notice-body--rich [data-notice-size='14'] {
+  font-size: 14pt;
+}
+.notice-body--rich [data-notice-size='16'] {
+  font-size: 16pt;
+}
+.notice-body--rich [data-notice-size='18'] {
+  font-size: 18pt;
+}
+.notice-body--rich [data-notice-size='24'] {
+  font-size: 24pt;
+}
+.notice-body--rich [data-notice-size='32'] {
+  font-size: 32pt;
+}

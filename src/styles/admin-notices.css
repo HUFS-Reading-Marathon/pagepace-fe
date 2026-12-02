@@ -221,8 +221,7 @@
   gap: 6px;
 }
 
-.admin-notice-editor__title > span,
-.admin-notice-editor__color > span {
+.admin-notice-editor__title > span {
   color: var(--body);
   font-size: 12px;
   font-weight: var(--admin-fw-medium);
@@ -247,8 +246,7 @@
   flex-wrap: wrap;
 }
 
-.admin-notice-editor__check,
-.admin-notice-editor__color {
+.admin-notice-editor__check {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -263,23 +261,12 @@
   accent-color: var(--navy-strong);
 }
 
-.admin-notice-editor__color select {
-  height: 34px;
-  padding: 0 32px 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background-color: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-}
-
 .admin-notice-editor__options .admin-segmented {
   margin-left: auto;
 }
 
 .admin-notice-editor__title input:focus-visible,
-.admin-notice-editor__color select:focus-visible {
+.notice-editor__size select:focus-visible {
   outline: none;
   border-color: var(--navy-strong);
   box-shadow: 0 0 0 3px rgba(31, 79, 130, 0.12);
@@ -361,6 +348,66 @@
   outline-offset: 1px;
 }
 
+.notice-editor__size,
+.notice-editor__palette {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.notice-editor__size {
+  color: var(--body);
+  font-size: 12px;
+}
+
+.notice-editor__size select {
+  min-width: 66px;
+  height: 30px;
+  padding: 0 20px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  background-position: right 5px center;
+  color: var(--ink);
+  font: inherit;
+}
+
+.notice-editor__palette {
+  gap: 1px;
+  margin-inline-start: 3px;
+}
+
+.notice-editor__swatch {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+}
+
+.notice-editor__swatch[data-swatch='red'] {
+  background: #b42328;
+}
+.notice-editor__swatch[data-swatch='black'] {
+  background: #171717;
+}
+.notice-editor__swatch[data-swatch='blue'] {
+  background: #1757a0;
+}
+
+.notice-editor__palette .notice-editor__tool[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--navy-strong);
+}
+
+.notice-editor__palette .notice-editor__tool[aria-pressed='mixed'] {
+  outline: 1px dashed var(--line);
+  outline-offset: -3px;
+}
+
+.notice-editor__default-color {
+  white-space: nowrap;
+  font-size: 11px;
+}
+
 .notice-editor__tool-text {
   font-size: 12px;
   font-weight: 700;
@@ -436,4 +483,31 @@
   .notice-editor__surface .ProseMirror {
     min-height: 240px;
   }
+}
+
+.admin-notice-files {
+  margin: 0;
+  padding: 8px 14px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.admin-notice-files legend {
+  padding: 0 4px;
+  color: var(--body);
+  font-size: 13px;
+  font-weight: var(--admin-fw-semibold);
+}
+
+.admin-notice-files__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.admin-notice-files__actions p {
+  margin: 0 4px;
+  color: var(--muted);
+  font-size: 12px;
 }

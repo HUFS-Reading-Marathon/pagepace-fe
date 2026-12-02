@@ -1,6 +1,10 @@
 import { lazy, Suspense } from 'react';
 import type { NoticeColor } from '../../api/noticeApi';
-import { getNoticeContentFormat, stripNoticeMarker } from '../../utils/noticeContent';
+import {
+  getNoticeContentFormat,
+  readStyledNotice,
+  stripNoticeMarker,
+} from '../../utils/noticeContent';
 import './notice-body.css';
 
 // Markdown 해석기는 Markdown 공지를 열 때만 불러옵니다.
@@ -17,7 +21,10 @@ export default function NoticeBody({
   content: string;
   color?: NoticeColor | null;
 }) {
-  if (getNoticeContentFormat(content) === 'plain') {
+  const format = getNoticeContentFormat(content);
+  const document = format === 'styled' ? readStyledNotice(content) : null;
+  if (format === 'styled' && !document) return <p>공지 본문을 불러오지 못했습니다.</p>;
+  if (format === 'plain') {
     return (
       <div className="notice-body" data-color={color ?? 'DEFAULT'}>
         {content}
@@ -28,7 +35,10 @@ export default function NoticeBody({
   return (
     <div className="notice-body notice-body--rich" data-color={color ?? 'DEFAULT'}>
       <Suspense fallback={null}>
-        <NoticeMarkdownContent markdown={stripNoticeMarker(content)} />
+        <NoticeMarkdownContent
+          markdown={format === 'markdown' ? stripNoticeMarker(content) : ''}
+          document={document ?? undefined}
+        />
       </Suspense>
     </div>
   );

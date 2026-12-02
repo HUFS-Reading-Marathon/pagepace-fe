@@ -148,6 +148,19 @@ async function requestResponse(
   return response;
 }
 
+export async function requestBlob(path: string, options: ApiRequestOptions = {}) {
+  const response = await requestResponse(path, options, '*/*');
+  if (!response.ok || response.headers.get('content-type')?.includes('application/json')) {
+    const error = await parseApiResponse(response);
+    throw new ApiError(
+      error?.message || '첨부파일을 불러오지 못했습니다.',
+      response.status,
+      error?.code,
+    );
+  }
+  return response.blob();
+}
+
 export async function downloadExcel(path: string, options: RequestInit = {}) {
   const excel = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const response = await requestResponse(path, options, excel + ', application/json');

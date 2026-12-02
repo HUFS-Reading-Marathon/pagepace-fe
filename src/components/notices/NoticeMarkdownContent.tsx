@@ -1,6 +1,6 @@
 import { Fragment, useMemo, type ReactNode } from 'react';
 import type { JSONContent } from '@tiptap/core';
-import { getSafeNoticeHref } from '../../utils/noticeContent';
+import { getSafeNoticeHref, isNoticeTextColor, isNoticeTextSize } from '../../utils/noticeContent';
 import { parseNoticeMarkdown } from './noticeMarkdown';
 
 /*
@@ -14,7 +14,11 @@ function renderText(node: JSONContent, key: number): ReactNode {
   for (const mark of node.marks ?? []) {
     if (mark.type === 'bold') element = <strong>{element}</strong>;
     else if (mark.type === 'italic') element = <em>{element}</em>;
-    else if (mark.type === 'link') {
+    else if (mark.type === 'noticeColor' && isNoticeTextColor(mark.attrs?.color)) {
+      element = <span data-notice-color={mark.attrs.color}>{element}</span>;
+    } else if (mark.type === 'noticeSize' && isNoticeTextSize(mark.attrs?.size)) {
+      element = <span data-notice-size={mark.attrs.size}>{element}</span>;
+    } else if (mark.type === 'link') {
       const href = getSafeNoticeHref(mark.attrs?.href);
       if (href) {
         const external = !href.startsWith('/');
@@ -71,7 +75,13 @@ function renderNode(node: JSONContent, key: number): ReactNode {
   }
 }
 
-export default function NoticeMarkdownContent({ markdown }: { markdown: string }) {
-  const doc = useMemo(() => parseNoticeMarkdown(markdown), [markdown]);
+export default function NoticeMarkdownContent({
+  markdown,
+  document,
+}: {
+  markdown: string;
+  document?: JSONContent;
+}) {
+  const doc = useMemo(() => document ?? parseNoticeMarkdown(markdown), [document, markdown]);
   return <>{renderChildren(doc)}</>;
 }

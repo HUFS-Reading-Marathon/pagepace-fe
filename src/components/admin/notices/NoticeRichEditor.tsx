@@ -1,29 +1,21 @@
 import { useState, type ReactNode } from 'react';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
+import type { Mark } from '@tiptap/pm/model';
 import { Placeholder } from '@tiptap/extensions';
 import type { NoticeColor } from '../../../api/noticeApi';
 import {
-  createNoticeStarterKit,
-  parseNoticeMarkdown,
-  serializeNoticeDoc,
+  createNoticeExtensions,
+  parseStoredNotice,
+  serializeStoredNotice,
 } from '../../notices/noticeMarkdown';
 import {
-  getNoticeContentFormat,
   getSafeNoticeHref,
-  plainTextToNoticeDoc,
-  stripNoticeMarker,
-  toStoredNoticeContent,
+  NOTICE_TEXT_SIZES,
+  NOTICE_TEXT_COLORS,
 } from '../../../utils/noticeContent';
 import '../../notices/notice-body.css';
 
 export type NoticeEditorChange = { content: string; isEmpty: boolean };
-
-function initialDoc(content: string) {
-  if (!content) return '';
-  return getNoticeContentFormat(content) === 'markdown'
-    ? parseNoticeMarkdown(stripNoticeMarker(content))
-    : plainTextToNoticeDoc(content);
-}
 
 function toChange(editor: Editor): NoticeEditorChange {
   const doc = editor.getJSON();
@@ -35,7 +27,7 @@ function toChange(editor: Editor): NoticeEditorChange {
   }
 
   return {
-    content: toStoredNoticeContent(serializeNoticeDoc({ ...doc, content: blocks })),
+    content: serializeStoredNotice({ ...doc, content: blocks }),
     isEmpty: !editor.getText().trim(),
   };
 }
@@ -45,6 +37,30 @@ function normalizeLinkInput(value: string) {
   const trimmed = value.trim();
   if (!trimmed || trimmed.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
+}
+
+const COLOR_LABELS = { red: '빨강', black: '검정', blue: '파랑' } as const;
+
+function selectedTextStyles(editor: Editor) {
+  const { doc, selection, storedMarks } = editor.state;
+  const colors = new Set<string>();
+  const sizes = new Set<string>();
+  const readMarks = (marks: readonly Mark[]) => {
+    colors.add(String(marks.find((mark) => mark.type.name === 'noticeColor')?.attrs.color ?? ''));
+    sizes.add(String(marks.find((mark) => mark.type.name === 'noticeSize')?.attrs.size ?? ''));
+  };
+
+  if (selection.empty) {
+    readMarks(storedMarks ?? selection.$from.marks());
+  } else {
+    doc.nodesBetween(selection.from, selection.to, (node) => {
+      if (node.isText) readMarks(node.marks);
+    });
+  }
+  return {
+    textColors: [...colors],
+    textSize: sizes.size > 1 ? 'mixed' : ([...sizes][0] ?? ''),
+  };
 }
 
 const ICON = { width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': true } as const;
@@ -64,7 +80,7 @@ function ToolButton({
   children,
 }: {
   label: string;
-  active?: boolean;
+  active?: boolean | 'mixed';
   disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
@@ -88,7 +104,7 @@ function ToolButton({
 
 /**
  * 공지 본문 편집기. 툴바나 Markdown 단축 입력(## , - , 1. , > , **굵게**, *기울임*)으로 서식을 넣고,
- * 저장할 때는 Markdown 문자열로 바꿉니다. Enter는 새 줄, 빈 줄은 빈 줄로 남아 예전 입력창과 같게 동작합니다.
+ * 글자 크기와 색은 선택한 글자에 적용하며, 미리보기·학생 화면과 같은 서식으로 저장합니다.
  */
 export default function NoticeRichEditor({
   initialContent,
@@ -105,10 +121,10 @@ export default function NoticeRichEditor({
   const [linkError, setLinkError] = useState('');
   const editor = useEditor({
     extensions: [
-      createNoticeStarterKit(),
+      ...createNoticeExtensions(),
       Placeholder.configure({ placeholder: '공지 내용을 입력하세요.' }),
     ],
-    content: initialDoc(initialContent),
+    content: parseStoredNotice(initialContent),
     editorProps: {
       attributes: {
         class: 'notice-editor__content',
@@ -123,6 +139,7 @@ export default function NoticeRichEditor({
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
+      ...selectedTextStyles(current),
       paragraph: current.isActive('paragraph'),
       h2: current.isActive('heading', { level: 2 }),
       h3: current.isActive('heading', { level: 3 }),
@@ -196,6 +213,52 @@ export default function NoticeRichEditor({
         >
           <span className="notice-editor__tool-text">H3</span>
         </ToolButton>
+        <span className="notice-editor__divider" aria-hidden="true" />
+        <label className="notice-editor__size">
+          <span>글자 크기</span>
+          <select
+            aria-label="글자 크기"
+            value={state.textSize}
+            onChange={(event) => {
+              const size = Number(event.target.value);
+              if (size) chain().setMark('noticeSize', { size }).run();
+              else chain().unsetMark('noticeSize').run();
+            }}
+          >
+            {state.textSize === 'mixed' && (
+              <option value="mixed" disabled>
+                혼합
+              </option>
+            )}
+            <option value="">기본</option>
+            {NOTICE_TEXT_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size}pt
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="notice-editor__palette" role="group" aria-label="글자색">
+          {NOTICE_TEXT_COLORS.map((value) => (
+            <ToolButton
+              key={value}
+              label={`글자색 ${COLOR_LABELS[value]}`}
+              active={
+                state.textColors.includes(value)
+                  ? state.textColors.length === 1
+                    ? true
+                    : 'mixed'
+                  : false
+              }
+              onClick={() => chain().setMark('noticeColor', { color: value }).run()}
+            >
+              <span aria-hidden="true" className="notice-editor__swatch" data-swatch={value} />
+            </ToolButton>
+          ))}
+          <ToolButton label="기본 글자색" onClick={() => chain().unsetMark('noticeColor').run()}>
+            <span className="notice-editor__default-color">기본색</span>
+          </ToolButton>
+        </div>
         <span className="notice-editor__divider" aria-hidden="true" />
         <ToolButton label="굵게" active={state.bold} onClick={() => chain().toggleBold().run()}>
           <svg {...ICON}>

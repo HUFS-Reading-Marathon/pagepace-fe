@@ -1,3 +1,4 @@
+import { isNoticeBodyTooLong } from '../utils/noticeContent';
 /*
  * 목데이터 API. apiClient가 목데이터 모드에서 fetch 대신 이 함수를 부릅니다(개발 서버 전용).
  * 실제 서버로는 요청을 보내지 않으며, 지원하지 않는 요청은 성공처럼 꾸미지 않고 501로 알립니다.
@@ -10,6 +11,14 @@ import type { ImportedReview, ReviewImportBatch } from '../api/reviewImportApi';
 import type { Ranking } from '../api/rankingApi';
 import type { RosterRow } from '../api/adminRosterApi';
 import type { Inquiry } from '../api/inquiryApi';
+import { NOTICE_PUBLIC_AUTHOR, type Notice } from '../api/noticeApi';
+import { validateNoticeFiles } from '../utils/noticeAttachments';
+import {
+  withMockNotices,
+  resetMockNotices,
+  mockFileType,
+  mockFileMatchesFormat,
+} from './mockNoticeStore';
 import { getAccessToken } from '../auth/authStorage';
 import {
   METERS_PER_PAGE,
@@ -52,6 +61,7 @@ let db: MockDb = createDb();
 /** 테스트용: 목 상태를 처음으로 되돌립니다. */
 export function resetMockDb() {
   db = createDb();
+  return resetMockNotices(db.notices);
 }
 
 /**
@@ -819,11 +829,40 @@ route('GET', /^\/api\/events\/(\d+)\/courses$/, (_, [, id]) =>
 route('GET', /^\/api\/(admin\/)?events\/(\d+)\/summary$/, ({ url }, [, , id]) =>
   respond(eventSummary(Number(id), numberParam(url, 'courseId'))),
 );
-route('GET', /^\/api\/notices$/, () => respond(db.notices.filter((item) => item.visible)));
-route('GET', /^\/api\/notices\/(\d+)$/, (_, [, id]) => {
-  const notice = db.notices.find((item) => item.noticeId === Number(id) && item.visible);
-  return notice ? respond(notice) : fail(404, 'NOTICE_NOT_FOUND', '공지사항을 찾을 수 없습니다.');
-});
+const publicNotice = (notice: Notice) => ({ ...notice, authorName: NOTICE_PUBLIC_AUTHOR });
+route('GET', /^\/api\/notices$/, () =>
+  withMockNotices(db.notices, 'readonly', ({ notices }) =>
+    respond(notices.filter((item) => item.visible).map(publicNotice)),
+  ),
+);
+route('GET', /^\/api\/notices\/(\d+)$/, (_, [, id]) =>
+  withMockNotices(db.notices, 'readonly', ({ notices }) => {
+    const notice = notices.find((item) => item.noticeId === Number(id) && item.visible);
+    return notice
+      ? respond(publicNotice(notice))
+      : fail(404, 'NOTICE_NOT_FOUND', '공지사항을 찾을 수 없습니다.');
+  }),
+);
+function downloadNoticeFile(noticeId: number, attachmentId: number, admin: boolean) {
+  return withMockNotices(db.notices, 'readonly', ({ notices, files }) => {
+    const notice = notices.find((item) => item.noticeId === noticeId && (admin || item.visible));
+    const meta = notice?.attachments?.find((item) => item.attachmentId === attachmentId);
+    const file = meta && files.get(meta.attachmentId);
+    if (!meta || !file) return notFound('첨부파일');
+    const disposition = meta.contentType.startsWith('image/') ? 'inline' : 'attachment';
+    return new Response(file, {
+      headers: {
+        'Content-Type': meta.contentType,
+        'Content-Disposition': `${disposition}; filename*=UTF-8''${encodeURIComponent(meta.fileName)}`,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  });
+}
+route('GET', /^\/api\/notices\/(\d+)\/attachments\/(\d+)$/, (_, [, id, file]) =>
+  downloadNoticeFile(Number(id), Number(file), false),
+);
 route('GET', /^\/api\/rankings$/, ({ url }) =>
   respond(
     rankingsFor(
@@ -1693,59 +1732,99 @@ route(
 );
 
 /* 관리자: 공지사항 */
+const invalidAttachment = (message: string) => fail(400, 'INVALID_NOTICE_ATTACHMENT', message);
+async function saveNotice({ body, rawBody, me }: Context, [, id]: RegExpMatchArray) {
+  let fields = body;
+  let incoming: File[] = [];
+  if (rawBody instanceof FormData) {
+    const part = rawBody.get('notice');
+    fields = readBody(part instanceof Blob ? await part.text() : part);
+    const parts = rawBody.getAll('files');
+    if (!parts.every((item): item is File => item instanceof File))
+      return invalidAttachment('첨부 파일을 확인해 주세요.');
+    incoming = parts;
+    const problem = validateNoticeFiles([], incoming);
+    if (problem) return invalidAttachment(problem);
+    if (!(await Promise.all(incoming.map(mockFileMatchesFormat))).every(Boolean))
+      return invalidAttachment('첨부 파일 이름, 내용 및 확장자를 확인해 주세요.');
+  }
+  if (!String(fields.title ?? '').trim() || !String(fields.content ?? '').trim())
+    return fail(400, 'INVALID_REQUEST', '제목과 내용은 필수 입력값입니다.');
+  if (isNoticeBodyTooLong(String(fields.content)))
+    return fail(
+      400,
+      'NOTICE_CONTENT_TOO_LARGE',
+      '서식을 포함한 본문이 너무 깁니다. 내용을 줄여 주세요.',
+    );
+  const submittedKeep = rawBody instanceof FormData ? fields.keepAttachmentIds : undefined;
+  return withMockNotices(db.notices, 'readwrite', (state) => {
+    const existing = id ? state.notices.find((item) => item.noticeId === Number(id)) : undefined;
+    if (id && !existing) return notFound('공지사항');
+    const previous = existing?.attachments ?? [];
+    if (
+      submittedKeep !== undefined &&
+      (!Array.isArray(submittedKeep) ||
+        submittedKeep.some((key) => !previous.some((item) => key === item.attachmentId)) ||
+        new Set(submittedKeep).size !== submittedKeep.length)
+    )
+      return invalidAttachment('유지할 첨부 파일을 확인해 주세요.');
+    const kept = Array.isArray(submittedKeep)
+      ? previous.filter((item) => submittedKeep.includes(item.attachmentId))
+      : previous;
+    const problem = validateNoticeFiles(kept, incoming);
+    if (problem) return invalidAttachment(problem);
+    const attachments = [...kept];
+    for (const file of incoming) {
+      const attachmentId = state.nextAttachmentId++;
+      const contentType = mockFileType(file);
+      attachments.push({ attachmentId, fileName: file.name, size: file.size, contentType });
+      state.files.set(attachmentId, file);
+    }
+    for (const item of previous) {
+      if (!kept.includes(item)) state.files.delete(item.attachmentId);
+    }
+    const timestamp = nowIso();
+    const notice: Notice = {
+      noticeId: existing?.noticeId ?? state.nextNoticeId++,
+      title: String(fields.title),
+      content: String(fields.content),
+      bodyColor: (fields.bodyColor as Notice['bodyColor']) ?? 'DEFAULT',
+      pinned: !!fields.pinned,
+      visible: !!fields.visible,
+      attachments,
+      authorName: existing?.authorName ?? me!.name,
+      publishedAt: existing?.publishedAt ?? (fields.visible ? timestamp : null),
+      updatedAt: timestamp,
+    };
+    if (existing) state.notices[state.notices.indexOf(existing)] = notice;
+    else state.notices.unshift(notice);
+    return respond(notice);
+  });
+}
 route(
   'GET',
   /^\/api\/admin\/notices$/,
-  requireAdmin(() => respond(db.notices)),
+  requireAdmin(() => withMockNotices(db.notices, 'readonly', ({ notices }) => respond(notices))),
 );
 route(
-  'POST',
-  /^\/api\/admin\/notices$/,
-  requireAdmin(({ body, me }) => {
-    if (!String(body.title ?? '').trim() || !String(body.content ?? '').trim())
-      return fail(400, 'INVALID_REQUEST', '제목과 내용은 필수 입력값입니다.');
-    const notice = {
-      noticeId: Math.max(0, ...db.notices.map((item) => item.noticeId)) + 1,
-      title: String(body.title),
-      content: String(body.content),
-      bodyColor: (body.bodyColor as 'DEFAULT') ?? 'DEFAULT',
-      pinned: !!body.pinned,
-      visible: !!body.visible,
-      authorName: me!.name,
-      publishedAt: body.visible ? nowIso() : null,
-      updatedAt: nowIso(),
-    };
-    db.notices.unshift(notice);
-    return respond(notice);
-  }),
+  'GET',
+  /^\/api\/admin\/notices\/(\d+)\/attachments\/(\d+)$/,
+  requireAdmin((_, [, id, file]) => downloadNoticeFile(Number(id), Number(file), true)),
 );
-route(
-  'PATCH',
-  /^\/api\/admin\/notices\/(\d+)$/,
-  requireAdmin(({ body }, [, id]) => {
-    const notice = db.notices.find((item) => item.noticeId === Number(id));
-    if (!notice) return notFound('공지사항');
-    if (!String(body.title ?? '').trim() || !String(body.content ?? '').trim())
-      return fail(400, 'INVALID_REQUEST', '제목과 내용은 필수 입력값입니다.');
-    Object.assign(notice, {
-      title: body.title,
-      content: body.content,
-      bodyColor: body.bodyColor ?? 'DEFAULT',
-      pinned: !!body.pinned,
-      visible: !!body.visible,
-      updatedAt: nowIso(),
-      publishedAt: body.visible ? (notice.publishedAt ?? nowIso()) : notice.publishedAt,
-    });
-    return respond(notice);
-  }),
-);
+route('POST', /^\/api\/admin\/notices$/, requireAdmin(saveNotice));
+route('PATCH', /^\/api\/admin\/notices\/(\d+)$/, requireAdmin(saveNotice));
 route(
   'DELETE',
   /^\/api\/admin\/notices\/(\d+)$/,
-  requireAdmin((_, [, id]) => {
-    db.notices = db.notices.filter((item) => item.noticeId !== Number(id));
-    return respond(null);
-  }),
+  requireAdmin((_, [, id]) =>
+    withMockNotices(db.notices, 'readwrite', (state) => {
+      const notice = state.notices.find((item) => item.noticeId === Number(id));
+      if (!notice) return notFound('공지사항');
+      for (const item of notice.attachments ?? []) state.files.delete(item.attachmentId);
+      state.notices = state.notices.filter((item) => item !== notice);
+      return respond(null);
+    }),
+  ),
 );
 
 /* 관리자: 문의·FAQ */

@@ -6,14 +6,21 @@ import {
   createAdminNotice,
   deleteAdminNotice,
   getAdminNotices,
+  NOTICE_PUBLIC_AUTHOR,
   updateAdminNotice,
   type Notice,
   type NoticeRequest,
   type NoticeColor,
 } from '../../api/noticeApi';
 import { formatKoDateTime24 } from '../../utils/date';
-import { stripNoticeMarker } from '../../utils/noticeContent';
+import { isNoticeBodyTooLong, stripNoticeMarker } from '../../utils/noticeContent';
 import NoticeBody from '../../components/notices/NoticeBody';
+import NoticeAttachments from '../../components/notices/NoticeAttachments';
+import {
+  NOTICE_IMAGE_ACCEPT,
+  NOTICE_FILE_ACCEPT,
+  validateNoticeFiles,
+} from '../../utils/noticeAttachments';
 import SlidingSegmented from '../../components/admin/common/SlidingSegmented';
 import type { NoticeEditorChange } from '../../components/admin/notices/NoticeRichEditor';
 import '../../pages/notices/notices.css';
@@ -50,7 +57,7 @@ function useLeaveGuard(active: boolean) {
       }
       const anchor = (event.target as Element | null)?.closest?.('a[href]');
       if (!anchor || anchor.getAttribute('target') === '_blank') return;
-      if (anchor.closest('.notice-editor__surface')) return;
+      if (anchor.hasAttribute('download') || anchor.closest('.notice-editor__surface')) return;
       if (!window.confirm(LEAVE_MESSAGE)) {
         event.preventDefault();
         event.stopPropagation();
@@ -86,6 +93,11 @@ function NoticeEditor({
       : NEW_NOTICE,
   );
   const [bodyEmpty, setBodyEmpty] = useState(!notice?.content.trim());
+  const [savedAttachments, setSavedAttachments] = useState(notice?.attachments ?? []);
+  const [newFiles, setNewFiles] = useState<File[]>([]);
+  const [attachmentError, setAttachmentError] = useState('');
+  const photoInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [dirty, setDirty] = useState(false);
   const [mode, setMode] = useState<'write' | 'preview'>('write');
   const [error, setError] = useState('');
@@ -104,10 +116,23 @@ function NoticeEditor({
     setDirty(true);
   };
 
+  function addFiles(files: File[]) {
+    if (busy || !files.length) return;
+    const message = validateNoticeFiles([...savedAttachments, ...newFiles], files);
+    setAttachmentError(message ?? '');
+    if (message) return;
+    setNewFiles((current) => [...current, ...files]);
+    setDirty(true);
+  }
+
   async function save(visible: boolean) {
     if (lock.current) return;
     if (!form.title.trim() || bodyEmpty) {
       setError('제목과 내용을 입력해 주세요.');
+      return;
+    }
+    if (isNoticeBodyTooLong(form.content)) {
+      setError('서식을 포함한 본문이 너무 깁니다. 내용을 줄여 주세요.');
       return;
     }
     if (
@@ -121,8 +146,16 @@ function NoticeEditor({
     setError('');
     try {
       const request = { ...form, visible };
-      if (notice) await updateAdminNotice(notice.noticeId, request);
-      else await createAdminNotice(request);
+      const changed =
+        !!newFiles.length || savedAttachments.length !== (notice?.attachments?.length ?? 0);
+      const changes = changed
+        ? {
+            files: newFiles,
+            keepAttachmentIds: savedAttachments.map((item) => item.attachmentId),
+          }
+        : undefined;
+      if (notice) await updateAdminNotice(notice.noticeId, request, changes);
+      else await createAdminNotice(request, changes);
       setDirty(false);
       onSaved(visible);
     } catch (e) {
@@ -139,7 +172,22 @@ function NoticeEditor({
   const color: NoticeColor = form.bodyColor ?? 'DEFAULT';
 
   return (
-    <form className="admin-notice-editor" onSubmit={submit}>
+    <form
+      className="admin-notice-editor"
+      onSubmit={submit}
+      onDragOverCapture={(event) => {
+        if (event.dataTransfer.types.includes('Files')) {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = mode === 'write' && !busy ? 'copy' : 'none';
+        }
+      }}
+      onDropCapture={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (mode === 'write') addFiles(Array.from(event.dataTransfer.files));
+      }}
+    >
       <div className="admin-notice-editor__head">
         <label className="admin-notice-editor__title">
           <span>공지 제목</span>
@@ -159,17 +207,6 @@ function NoticeEditor({
               onChange={(e) => update({ pinned: e.target.checked })}
             />
             중요 공지
-          </label>
-          <label className="admin-notice-editor__color">
-            <span>본문 글자색</span>
-            <select
-              value={color}
-              onChange={(e) => update({ bodyColor: e.target.value as NoticeColor })}
-            >
-              <option value="DEFAULT">기본</option>
-              <option value="NAVY">남색</option>
-              <option value="RED">진한 빨강</option>
-            </select>
           </label>
           <div className="admin-segmented" aria-label="편집·미리보기 전환">
             <button type="button" aria-pressed={mode === 'write'} onClick={() => setMode('write')}>
@@ -198,6 +235,74 @@ function NoticeEditor({
         />
       </Suspense>
 
+      {mode === 'write' && (
+        <fieldset className="admin-notice-files" disabled={busy}>
+          <legend>첨부파일</legend>
+          <div className="admin-notice-files__actions">
+            <button
+              type="button"
+              className="admin-button"
+              onClick={() => photoInput.current?.click()}
+            >
+              사진 첨부
+            </button>
+            <button
+              type="button"
+              className="admin-button"
+              onClick={() => fileInput.current?.click()}
+            >
+              파일 첨부
+            </button>
+            <input
+              ref={photoInput}
+              aria-label="사진 선택"
+              type="file"
+              accept={NOTICE_IMAGE_ACCEPT}
+              multiple
+              hidden
+              onChange={(event) => {
+                addFiles(Array.from(event.target.files ?? []));
+                event.target.value = '';
+              }}
+            />
+            <input
+              ref={fileInput}
+              aria-label="파일 선택"
+              type="file"
+              accept={NOTICE_FILE_ACCEPT}
+              multiple
+              hidden
+              onChange={(event) => {
+                addFiles(Array.from(event.target.files ?? []));
+                event.target.value = '';
+              }}
+            />
+            <p>파일을 끌어다 놓으세요. 최대 5개 · 개별 5MB · 총 10MB</p>
+          </div>
+          {attachmentError && (
+            <p className="admin-notices__form-error" role="alert">
+              {attachmentError}
+            </p>
+          )}
+          <NoticeAttachments
+            noticeId={notice?.noticeId}
+            attachments={savedAttachments}
+            files={newFiles}
+            admin
+            onRemoveSaved={(id) => {
+              setSavedAttachments((items) => items.filter((item) => item.attachmentId !== id));
+              setAttachmentError('');
+              setDirty(true);
+            }}
+            onRemoveFile={(index) => {
+              setNewFiles((items) => items.filter((_, n) => n !== index));
+              setAttachmentError('');
+              setDirty(true);
+            }}
+          />
+        </fieldset>
+      )}
+
       {mode === 'preview' && (
         <div
           className="notice-detail-page admin-notice-editor__preview"
@@ -207,9 +312,15 @@ function NoticeEditor({
             <header>
               <span>{form.pinned ? '중요 공지' : '공지사항'}</span>
               <h1>{form.title || '제목 없음'}</h1>
-              <p>{notice?.authorName ?? '작성자'} · 게시 전 미리보기</p>
+              <p>{NOTICE_PUBLIC_AUTHOR} · 게시 전 미리보기</p>
             </header>
             <NoticeBody content={form.content} color={color} />
+            <NoticeAttachments
+              noticeId={notice?.noticeId}
+              attachments={savedAttachments}
+              files={newFiles}
+              admin
+            />
           </article>
         </div>
       )}

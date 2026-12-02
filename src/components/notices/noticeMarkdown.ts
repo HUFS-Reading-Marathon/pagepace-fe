@@ -1,7 +1,17 @@
-import type { JSONContent } from '@tiptap/core';
+import { Mark, type JSONContent } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
-import { getSafeNoticeHref } from '../../utils/noticeContent';
+import {
+  getSafeNoticeHref,
+  getNoticeContentFormat,
+  isNoticeTextColor,
+  isNoticeTextSize,
+  plainTextToNoticeDoc,
+  readStyledNotice,
+  storedStyledNotice,
+  stripNoticeMarker,
+  toStoredNoticeContent,
+} from '../../utils/noticeContent';
 
 /**
  * 공지 편집기와 공지 본문 표시가 함께 쓰는 Tiptap 구성.
@@ -26,6 +36,59 @@ export function createNoticeStarterKit() {
       HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
     },
   });
+}
+
+const noticeColorMark = Mark.create({
+  name: 'noticeColor',
+  addAttributes: () => ({ color: { default: null, rendered: false } }),
+  parseHTML: () => [
+    {
+      tag: 'span[data-notice-color]',
+      getAttrs: (element) => {
+        const color = element.dataset.noticeColor;
+        return isNoticeTextColor(color) ? { color } : false;
+      },
+    },
+  ],
+  renderHTML: ({ mark }) => [
+    'span',
+    isNoticeTextColor(mark.attrs.color) ? { 'data-notice-color': mark.attrs.color } : {},
+    0,
+  ],
+});
+
+const noticeSizeMark = Mark.create({
+  name: 'noticeSize',
+  addAttributes: () => ({ size: { default: null, rendered: false } }),
+  parseHTML: () => [
+    {
+      tag: 'span[data-notice-size]',
+      getAttrs: (element) => {
+        const size = Number(element.dataset.noticeSize);
+        return isNoticeTextSize(size) ? { size } : false;
+      },
+    },
+  ],
+  renderHTML: ({ mark }) => [
+    'span',
+    isNoticeTextSize(mark.attrs.size) ? { 'data-notice-size': mark.attrs.size } : {},
+    0,
+  ],
+});
+
+export function createNoticeExtensions() {
+  return [createNoticeStarterKit(), noticeColorMark, noticeSizeMark];
+}
+
+export function parseStoredNotice(content: string): JSONContent {
+  const format = getNoticeContentFormat(content);
+  if (format === 'styled') return readStyledNotice(content) ?? plainTextToNoticeDoc('');
+  if (format === 'markdown') return parseNoticeMarkdown(stripNoticeMarker(content));
+  return plainTextToNoticeDoc(content);
+}
+
+export function serializeStoredNotice(doc: JSONContent): string {
+  return storedStyledNotice(doc) ?? toStoredNoticeContent(serializeNoticeDoc(doc));
 }
 
 let manager: MarkdownManager | null = null;
