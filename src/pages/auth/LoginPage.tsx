@@ -65,7 +65,7 @@ function LoginPage() {
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="auth-form-group">
-            <label htmlFor="loginId">아이디</label>
+            <label htmlFor="loginId">아이디 (학번/사번)</label>
             <input
               id="loginId"
               type="text"

@@ -2,7 +2,7 @@ import ContentSkeleton from '../../components/layout/ContentSkeleton';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getApiErrorMessage } from '../../api/apiClient';
-import { getCurrentParticipation } from '../../api/participationApi';
+import { getReadingLogParticipation } from '../../api/participationApi';
 import { getMyReadingLogs } from '../../api/readingLogApi';
 import {
   READING_LOG_STATUS_LABELS,
@@ -250,8 +250,10 @@ function RecentLogs({ logs }: { logs: ReadingLog[] }) {
       <caption className="sr-only">최근 독서일지</caption>
       <thead>
         <tr>
+          <th scope="col" aria-sort="descending">
+            독서일
+          </th>
           <th scope="col">도서명</th>
-          <th scope="col">독서일</th>
           <th scope="col">독서량</th>
           <th scope="col">예상 환산 거리</th>
           <th scope="col">상태</th>
@@ -267,13 +269,13 @@ function RecentLogs({ logs }: { logs: ReadingLog[] }) {
           return (
             // 행 어디를 눌러도 상세로 이동하고, 키보드는 도서명 링크로 이동합니다.
             <tr key={log.readingLogId} onClick={() => navigate(to)}>
+              <td className="my-library-log-date">
+                <time dateTime={log.readingDate}>{formatKoDateKey(log.readingDate)}</time>
+              </td>
               <td className="my-library-log-title">
                 <Link to={to} title={titles} onClick={(event) => event.stopPropagation()}>
                   {titles}
                 </Link>
-              </td>
-              <td className="my-library-log-date">
-                <time dateTime={log.readingDate}>{formatKoDateKey(log.readingDate)}</time>
               </td>
               <td className="my-library-log-num">
                 {log.totalReadPages.toLocaleString()}쪽
@@ -310,7 +312,7 @@ function MyReadingLogsPage() {
   useEffect(() => {
     let isActive = true;
 
-    getCurrentParticipation()
+    getReadingLogParticipation()
       .then((participation) => {
         if (!isActive) return [];
         setCanWrite(canSubmitReadingLog(participation));
@@ -318,7 +320,12 @@ function MyReadingLogsPage() {
       })
       .then((nextLogs) => {
         if (isActive) {
-          setLogs([...nextLogs].sort((a, b) => b.readingDate.localeCompare(a.readingDate)));
+          setLogs(
+            [...nextLogs].sort(
+              (a, b) =>
+                b.readingDate.localeCompare(a.readingDate) || b.readingLogId - a.readingLogId,
+            ),
+          );
         }
       })
       .catch((error: unknown) => {

@@ -225,6 +225,12 @@
   margin-top: -14px;
 }
 
+.apply-help .apply-email-guide {
+  color: var(--navy-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .apply-help.is-error {
   color: var(--apply-error);
 }

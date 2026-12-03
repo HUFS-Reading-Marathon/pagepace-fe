@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest } from '../src/api/apiClient';
+import { ApiError, apiRequest } from '../src/api/apiClient';
 import { getEventSummary } from '../src/api/eventApi';
-import { getCurrentParticipation } from '../src/api/participationApi';
+import { getCurrentParticipation, getReadingLogParticipation } from '../src/api/participationApi';
 import { getMyBookProgress, getReviewTargetBooks } from '../src/api/readingLogApi';
 import { getRankings, getAdminRankings } from '../src/api/rankingApi';
 import { selectEvent } from '../src/utils/eventSelection';
+import type { MyParticipation } from '../src/types/participation';
 
-vi.mock('../src/api/apiClient', () => ({ apiRequest: vi.fn(), ApiError: class extends Error {} }));
+vi.mock('../src/api/apiClient', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/api/apiClient')>()),
+  apiRequest: vi.fn(),
+}));
 beforeEach(() => {
   const values = new Map<string, string>();
   vi.stubGlobal('sessionStorage', {
@@ -69,5 +73,51 @@ describe('develop 병합 후 행사 및 권한별 API 연동', () => {
     expect(calls[0][1]).toMatchObject({ skipAuth: true });
     expect(calls[1][0]).toContain('/api/admin/rankings?eventId=7');
     expect(calls[1][1]).not.toHaveProperty('skipAuth', true);
+  });
+});
+
+describe('독서일지 및 서재 기본 참가 회차', () => {
+  const open = {
+    eventId: 1,
+    participationStatus: 'APPROVED',
+    eventStatus: 'IN_PROGRESS',
+    eventStartDate: '2000-01-01',
+    eventEndDate: '2099-12-31',
+  } as MyParticipation;
+  const closed = { ...open, eventId: 2, eventStatus: 'FINALIZED' };
+  const notFound = new ApiError('참가 정보 없음', 404, 'PARTICIPATION_NOT_FOUND');
+
+  it('공개 행사에 참가 중이면 그 정보를 그대로 사용한다', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce(open);
+    await expect(getReadingLogParticipation()).resolves.toBe(open);
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('공개 행사 미참가 시 본인이 일지를 작성할 수 있는 유일한 회차를 사용한다', async () => {
+    vi.mocked(apiRequest).mockRejectedValueOnce(notFound).mockResolvedValueOnce([closed, open]);
+    await expect(getReadingLogParticipation()).resolves.toBe(open);
+  });
+
+  it.each([[closed], [open, { ...open, eventId: 3 }]])(
+    '접수 중인 본인 회차가 없거나 여러 개면 원래 오류를 유지한다 (%#)',
+    async (...candidates) => {
+      vi.mocked(apiRequest).mockRejectedValueOnce(notFound).mockResolvedValueOnce(candidates);
+      await expect(getReadingLogParticipation()).rejects.toBe(notFound);
+    },
+  );
+
+  it('참가자가 선택한 회차는 다른 회차로 바꾸지 않는다', async () => {
+    selectEvent('personal', 7);
+    vi.mocked(apiRequest).mockRejectedValueOnce(notFound);
+    await expect(getReadingLogParticipation()).rejects.toBe(notFound);
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(apiRequest).mock.calls[0][0]).toBe('/api/me/participations/current?eventId=7');
+  });
+
+  it('인증 오류나 서버 오류에는 대체 조회를 하지 않는다', async () => {
+    const error = new ApiError('조회 실패', 500, 'INTERNAL_ERROR');
+    vi.mocked(apiRequest).mockRejectedValueOnce(error);
+    await expect(getReadingLogParticipation()).rejects.toBe(error);
+    expect(apiRequest).toHaveBeenCalledTimes(1);
   });
 });
