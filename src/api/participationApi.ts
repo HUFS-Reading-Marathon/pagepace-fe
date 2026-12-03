@@ -1,4 +1,4 @@
-import { selectedEventId, eventQuery } from '../utils/eventSelection';
+import { canSubmitReadingLog, selectedEventId, eventQuery } from '../utils/eventSelection';
 import type { MyParticipation } from '../types/participation';
 import { ApiError, apiRequest } from './apiClient';
 
@@ -25,4 +25,23 @@ export async function getCurrentParticipation(eventId = selectedEventId('persona
   }
 
   return participation;
+}
+
+/** 공개 행사가 다음 회차로 바뀌어도, 접수 중인 본인 회차가 하나면 일지·서재를 계속 이용합니다. */
+export async function getReadingLogParticipation() {
+  const eventId = selectedEventId('personal');
+  try {
+    return await getCurrentParticipation(eventId);
+  } catch (error) {
+    if (
+      eventId !== undefined ||
+      !(error instanceof ApiError) ||
+      error.code !== 'PARTICIPATION_NOT_FOUND'
+    ) {
+      throw error;
+    }
+    const open = (await getMyParticipations()).filter((item) => canSubmitReadingLog(item));
+    if (open.length === 1) return open[0];
+    throw error;
+  }
 }

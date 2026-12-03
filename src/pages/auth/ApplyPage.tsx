@@ -630,6 +630,16 @@ function ApplyPage() {
                             : '인증하기'}
                     </button>
                   </div>
+                  <p className="apply-help">
+                    <a
+                      className="apply-email-guide"
+                      href="https://www.hufs.ac.kr/hufs/11340/subview.do"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      학교 이메일 계정 발급 안내<span className="sr-only"> (새 창)</span>
+                    </a>
+                  </p>
                 </div>
 
                 {isCodeSent && !isEmailVerified && (
@@ -835,6 +845,7 @@ function ApplyPage() {
                   type="submit"
                   className="apply-button apply-button--primary apply-submit__button"
                   disabled={
+                    !isAgreed ||
                     !isEmailVerified ||
                     isVerificationPending ||
                     isSubmitting ||

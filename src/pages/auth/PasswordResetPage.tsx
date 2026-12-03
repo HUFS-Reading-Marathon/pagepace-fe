@@ -14,6 +14,7 @@ function PasswordResetPage() {
   const [isSending, setIsSending] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [message, setMessage] = useState('');
+  const [codeMessage, setCodeMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [completed, setCompleted] = useState(false);
 
@@ -29,11 +30,12 @@ function PasswordResetPage() {
 
     setIsSending(true);
     setMessage('');
+    setCodeMessage('');
     try {
       await sendPasswordResetCode(normalizedStudentNo, normalizedEmail);
       setCodeSent(true);
       setIsError(false);
-      setMessage('인증번호를 발송했습니다. 이메일에서 6자리 번호를 확인해 주세요.');
+      setCodeMessage('인증번호를 발송했습니다. 이메일에서 6자리 번호를 확인해 주세요.');
     } catch (error) {
       setIsError(true);
       setMessage(getApiErrorMessage(error, '인증번호를 발송하지 못했습니다.'));
@@ -50,9 +52,18 @@ function PasswordResetPage() {
       return;
     }
 
-    if (newPassword.length < 8 || newPassword.length > 72 || newPassword !== passwordConfirm) {
+    if (
+      !newPassword.trim() ||
+      newPassword.length < 8 ||
+      new TextEncoder().encode(newPassword).length > 72
+    ) {
       setIsError(true);
-      setMessage('8~72자의 새 비밀번호를 동일하게 두 번 입력해 주세요.');
+      setMessage('새 비밀번호는 8자 이상, 최대 72바이트까지 입력해 주세요.');
+      return;
+    }
+    if (newPassword !== passwordConfirm) {
+      setIsError(true);
+      setMessage('새 비밀번호와 확인 값이 일치하지 않습니다.');
       return;
     }
     setIsConfirming(true);
@@ -130,7 +141,13 @@ function PasswordResetPage() {
                 onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
                 placeholder="6자리 숫자"
                 autoComplete="one-time-code"
+                aria-describedby={codeMessage ? 'reset-code-message' : undefined}
               />
+              {codeMessage && (
+                <p id="reset-code-message" className="auth-success" role="status">
+                  {codeMessage}
+                </p>
+              )}
             </div>
           )}
           {codeSent && !completed && (
@@ -144,9 +161,13 @@ function PasswordResetPage() {
                   minLength={8}
                   maxLength={72}
                   required
+                  aria-describedby="reset-password-guide"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                 />
+                <p id="reset-password-guide" className="auth-field-help">
+                  8자 이상으로 입력해 주세요. 숫자만 사용해도 됩니다. 최대 72바이트입니다.
+                </p>
               </div>
               <div className="auth-form-group">
                 <label htmlFor="passwordConfirm">새 비밀번호 확인</label>

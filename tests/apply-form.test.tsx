@@ -128,6 +128,9 @@ describe('참가신청 화면 구조', () => {
   it('이메일은 아이디 입력창과 고정 학교 도메인으로 구성한다', () => {
     expect(html).toMatch(/<input id="email" type="text" inputMode="email"/);
     expect(html).toContain('id="email-suffix" class="apply-email__suffix">@hufs.ac.kr</span>');
+    expect(html).toMatch(
+      /<a[^>]*href="https:\/\/www\.hufs\.ac\.kr\/hufs\/11340\/subview\.do"[^>]*target="_blank"[^>]*>학교 이메일 계정 발급 안내/,
+    );
   });
 
   it('개인정보 동의 체크박스와 참가신청 버튼을 유지한다', () => {

@@ -9,7 +9,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../../api/apiClient';
 import BookCover from '../../components/logs/BookCover';
 import BookSearchField from '../../components/logs/BookSearchField';
-import { getCurrentParticipation, getMyParticipations } from '../../api/participationApi';
+import { getReadingLogParticipation, getMyParticipations } from '../../api/participationApi';
 import {
   createReadingLog,
   getMyReadingBooks,
@@ -23,9 +23,10 @@ import type { BookSearchResult } from '../../types/book';
 import type { MyParticipation } from '../../types/participation';
 import type { ParticipantBook, ReadingLog, ReviewTargetBook } from '../../types/readingLog';
 import { formatPreciseDistance, getProgressPercent, getCreditedPages } from '../../utils/reading';
-import { METERS_PER_PAGE } from '../../constants/reading';
+import { DAILY_READING_PAGE_LIMIT, METERS_PER_PAGE } from '../../constants/reading';
 import { LEAVE_MESSAGE, useLeaveGuard } from '../../hooks/useLeaveGuard';
 import { formatKoDateKey } from '../../utils/date';
+import { readingLogInputError } from './readingLogInput';
 import './logs.css';
 
 type BookEntry = {
@@ -80,6 +81,7 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
   const submitting = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [showInputError, setShowInputError] = useState(false);
   // 같은 날 이미 제출한 일지가 있어 제출이 거절된 경우(log는 찾은 기존 일지, 못 찾으면 null)
   const [duplicate, setDuplicate] = useState<{ log: ReadingLog | null } | null>(null);
 
@@ -98,7 +100,7 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
         ? (await getMyParticipations()).find(
             (item) => item.participationId === editingLog.participationId,
           )
-        : await getCurrentParticipation();
+        : await getReadingLogParticipation();
       if (!participation) throw new Error('해당 독서일지의 참가 정보를 찾을 수 없습니다.');
       if (!active) return;
       if (editingLog) {
@@ -218,38 +220,24 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
       )
     : 0;
   const totalReadPages = books.reduce((sum, book) => sum + Number(book.readPages || 0), 0);
-  const hasInvalidBook = books.some((book) => {
-    const totalPages = book.selectedBook?.pageCount ?? 0;
-    const readPages = Number(book.readPages);
-    const matchedCurrentBook =
-      currentReadingBook?.libraryBookId === book.selectedBook?.libraryBookId
-        ? currentReadingBook
-        : null;
-    const availablePages = matchedCurrentBook?.remainingPages ?? totalPages;
-    return !book.selectedBook || totalPages <= 0 || readPages <= 0 || readPages > availablePages;
-  });
+  const inputError = readingLogInputError(books, totalReadPages, currentReadingBook);
+  const submitError = errorMessage || (showInputError ? inputError : '');
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting.current) return;
 
-    if (!participation || !canSubmitReadingLog(participation)) {
+    if (!participation || !participationId || !canSubmitReadingLog(participation)) {
       setErrorMessage('이 회차의 독서일지를 접수할 수 없습니다.');
       return;
     }
-    if (!participationId || hasInvalidBook || totalReadPages > 400) {
-      setErrorMessage(
-        totalReadPages > 400
-          ? '하루 최대 400페이지까지 입력할 수 있습니다.'
-          : '도서를 선택하고 오늘 읽은 페이지를 확인해 주세요.',
-      );
-      return;
-    }
+    setErrorMessage('');
+    setShowInputError(true);
+    if (inputError) return;
 
     try {
       submitting.current = true;
       setIsSubmitting(true);
-      setErrorMessage('');
       setDuplicate(null);
       const request = {
         readingDate,
@@ -406,10 +394,10 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                 );
                 const availablePages = Math.min(
                   matchedCurrentBook?.remainingPages ?? totalPages,
-                  Math.max(0, 400 - otherBooksPages),
+                  Math.max(0, DAILY_READING_PAGE_LIMIT - otherBooksPages),
                 );
                 const readPages = Number(book.readPages || 0);
-                const isPageInvalid = readPages > availablePages && availablePages > 0;
+                const isPageInvalid = !!book.selectedBook && readPages > availablePages;
 
                 return (
                   <section className="reading-book-row" key={book.id}>
@@ -458,7 +446,7 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                           <input
                             type="number"
                             min="1"
-                            max={availablePages || undefined}
+                            max={availablePages}
                             value={book.readPages}
                             onChange={(event) =>
                               updateBook(book.id, {
@@ -477,7 +465,8 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                         </div>
                         {isPageInvalid && (
                           <small className="reading-log-error">
-                            남은 페이지 이하로 입력해 주세요.
+                            이 책에 입력할 수 있는 분량은 최대 {availablePages.toLocaleString()}
+                            쪽입니다.
                           </small>
                         )}
                       </label>
@@ -536,15 +525,18 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
               })}
             </div>
 
+            <p className="reading-log-daily-limit">
+              1일 최대 인정 독서량은 {DAILY_READING_PAGE_LIMIT}쪽입니다.
+            </p>
             <button
               type="button"
               className="reading-book-add"
-              disabled={totalReadPages >= 400}
+              disabled={totalReadPages >= DAILY_READING_PAGE_LIMIT}
               onClick={() => setBooks((current) => [...current, createBookEntry()])}
             >
-              <span aria-hidden="true">+</span>
-              {totalReadPages >= 400
-                ? '오늘 기록 가능한 400쪽을 모두 입력했어요'
+              {totalReadPages < DAILY_READING_PAGE_LIMIT && <span aria-hidden="true">+</span>}
+              {totalReadPages === DAILY_READING_PAGE_LIMIT
+                ? `오늘 기록 가능한 ${DAILY_READING_PAGE_LIMIT}쪽을 모두 입력했어요.`
                 : '다른 책 추가하기'}
             </button>
 
@@ -558,8 +550,8 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                 <strong>{formatPreciseDistance(totalReadPages * METERS_PER_PAGE)}</strong>
               </div>
               <p>
-                서평이 확인된 책은 일지 승인 즉시 1쪽당 5m가 반영됩니다. 처음 읽는 책은 담당자가
-                서평을 확인한 뒤 반영됩니다.
+                ※ 처음 읽은 책은 담당자의 서평 확인 후 반영됩니다.
+                <br />※ 서평이 확인된 책은 일지 승인 시 환산 거리로 반영됩니다.
               </p>
             </div>
 
@@ -606,10 +598,10 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
 
             <div className="reading-log-actions">
               <div className="reading-log-action-message">
-                {errorMessage ? (
+                {submitError ? (
                   <p className="reading-log-form-error" role="alert">
                     <span aria-hidden="true">!</span>
-                    {errorMessage}
+                    {submitError}
                   </p>
                 ) : null}
               </div>

@@ -77,6 +77,13 @@
     box-shadow 0.15s ease;
 }
 
+.auth-field-help {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
 .auth-form-group input::placeholder {
   color: #9ca3af;
 }

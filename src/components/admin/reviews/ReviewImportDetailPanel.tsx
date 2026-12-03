@@ -352,7 +352,7 @@ function ReviewImportDetailPanel({
             <h3 id="reviewSourceTitle">서평 원문</h3>
             <div className="admin-review-detail__source">
               <div className="admin-review-detail__source-head">
-                <strong>{row.reviewTitle || '제목 없음'}</strong>
+                {row.reviewTitle && <strong>{row.reviewTitle}</strong>}
                 <span>최종 수정 {formatSourceTime(row.sourceUpdatedAt)}</span>
               </div>
               {row.bibliographicInfo && (

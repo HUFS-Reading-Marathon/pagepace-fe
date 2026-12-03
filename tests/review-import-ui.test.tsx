@@ -112,6 +112,12 @@ describe('솔라스 자료 대조 기능', () => {
     expect(html).toContain('확인 사항');
     expect(html).toContain('검토 메모 (필수)');
   });
+  it('별도 제목 없이 제공된 서평은 원문을 한 번만 보여 준다', () => {
+    const text = '책을 읽고 남긴 짧은 감상입니다.';
+    const html = renderPanel({ ...row, reviewTitle: '', content: text });
+    expect(html.split(text)).toHaveLength(2);
+    expect(html).not.toContain('제목 없음');
+  });
   it('제외된 비참가자 행은 비참가자 보기로 분류하고 원문과 반영 버튼을 보여 주지 않는다', () => {
     const excluded: ImportedReview = {
       ...row,
