@@ -27,6 +27,7 @@ import {
   createMockDb,
   participationTotals,
   type MockDb,
+  type MockApplication,
   type MockParticipation,
   type MockParticipantBook,
   type MockUser,
@@ -298,6 +299,11 @@ function toMyParticipation(participation: MockParticipation) {
   };
 }
 
+function touchApplication(application: MockApplication) {
+  const next = Math.max(Date.now(), Date.parse(application.updatedAt + 'Z') + 1);
+  application.updatedAt = new Date(next).toISOString().slice(0, -1);
+}
+
 function toApplication(applicationId: number) {
   const application = db.applications.find((item) => item.applicationId === applicationId)!;
   const member = user(application.userId);
@@ -328,9 +334,11 @@ function rosterRows(eventId: number): RosterRow[] {
     applicationStatus: RosterRow['applicationStatus'],
     registeredAt: string,
     rejectReason: string | null,
+    applicationUpdatedAt: string | null,
   ) => ({
     applicationId,
     participationId: participation?.participationId ?? null,
+    applicationUpdatedAt,
     eventId,
     courseId,
     courseName: courseOf(courseId).name,
@@ -364,6 +372,7 @@ function rosterRows(eventId: number): RosterRow[] {
         application.status,
         application.appliedAt,
         application.rejectReason,
+        application.updatedAt,
       ),
     );
   }
@@ -378,6 +387,7 @@ function rosterRows(eventId: number): RosterRow[] {
         participation,
         null,
         participation.approvedAt,
+        null,
         null,
       ),
     );
@@ -1260,6 +1270,7 @@ route(
     if (application.status !== 'APPLIED')
       return fail(409, 'APPLICATION_ALREADY_PROCESSED', '이미 처리된 신청입니다.');
     application.status = 'APPROVED';
+    touchApplication(application);
     db.participations.push({
       participationId: (db.seq.participation += 1),
       eventId: application.eventId,
@@ -1281,8 +1292,56 @@ route(
     if (application.status !== 'APPLIED')
       return fail(409, 'APPLICATION_ALREADY_PROCESSED', '이미 처리된 신청입니다.');
     application.status = 'REJECTED';
+    touchApplication(application);
     application.rejectReason = String(body.reason ?? '');
     return respond(toApplication(application.applicationId));
+  }),
+);
+route(
+  'DELETE',
+  /^\/api\/admin\/(applications|participations)\/(\d+)$/,
+  requireAdmin(({ url }, [, resource, id]) => {
+    const eventId = numberParam(url, 'eventId');
+    if (!eventId) return fail(400, 'INVALID_REQUEST', '행사를 지정해 주세요.');
+    const expected = url.searchParams.get('expectedUpdatedAt');
+    if (resource === 'applications' && !expected)
+      return fail(400, 'INVALID_REQUEST', '신청 변경 시각이 필요합니다.');
+    const participation = resource === 'participations' ? participationOf(Number(id)) : undefined;
+    const applicationId =
+      participation?.applicationId ?? (resource === 'applications' ? Number(id) : null);
+    const application =
+      applicationId === null
+        ? undefined
+        : db.applications.find((item) => item.applicationId === applicationId);
+    const target = resource === 'applications' ? application : participation;
+    if (!target || target.eventId !== eventId) return notFound('참가 신청');
+    if (['FINALIZED', 'ARCHIVED'].includes(eventOf(eventId)!.status)) {
+      return fail(400, 'EVENT_CLOSED', '최종 확정되거나 보관된 행사의 신청은 삭제할 수 없습니다.');
+    }
+    if (
+      resource === 'applications' &&
+      (application?.status === 'APPROVED' ||
+        db.participations.some((item) => item.applicationId === applicationId))
+    ) {
+      return fail(409, 'APPLICATION_ALREADY_PROCESSED', '이미 승인된 신청입니다.');
+    }
+    if (resource === 'applications' && expected !== application?.updatedAt) {
+      return fail(409, 'APPLICATION_CHANGED', '신청서가 변경되었습니다.');
+    }
+    if (participation) {
+      const hasRecords = [db.logs, db.participantBooks, db.bookRequests].some((items) =>
+        items.some((item) => item.participationId === participation.participationId),
+      );
+      if (hasRecords)
+        return fail(
+          409,
+          'PARTICIPATION_HAS_RECORDS',
+          '독서일지, 도서 확인 요청, 완주 등 이 행사에 연결된 참가 기록이 있어 삭제할 수 없습니다.',
+        );
+      db.participations = db.participations.filter((item) => item !== participation);
+    }
+    if (application) db.applications = db.applications.filter((item) => item !== application);
+    return respond(null);
   }),
 );
 route(
@@ -1415,6 +1474,7 @@ route(
       gender: (body.gender as string) || null,
     });
     if (body.courseId) target.courseId = Number(body.courseId);
+    if ('appliedAt' in target) touchApplication(target);
     return respond(null);
   }),
 );

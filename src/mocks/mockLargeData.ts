@@ -108,6 +108,7 @@ export function addLargeReviewEvent(db: MockDb, variant: LargeVariant) {
       userId,
       status: 'APPROVED',
       appliedAt: at('2026-10-05', 9, index),
+      updatedAt: at('2026-10-05', 9, index),
       rejectReason: null,
     });
     const participationId = (db.seq.participation += 1);

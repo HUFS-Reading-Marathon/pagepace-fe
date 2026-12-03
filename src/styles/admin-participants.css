@@ -92,6 +92,19 @@
   border-color: var(--navy);
   color: var(--navy);
 }
+.roster-btn.roster-danger {
+  color: #9b3436;
+  border-color: #d7a9a9;
+}
+.roster-btn.roster-danger:hover:not(:disabled) {
+  color: #7e292b;
+  background: #fff5f5;
+  border-color: #ac6f70;
+}
+.roster-delete-dialog > p {
+  margin: 14px 18px;
+  font-size: 14px;
+}
 .roster-primary {
   background: var(--navy-strong);
   border-color: var(--navy-strong);

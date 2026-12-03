@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { RosterRow } from '../src/api/adminRosterApi';
+import ParticipantDeleteDialog from '../src/components/admin/participants/ParticipantDeleteDialog';
 import ParticipantEditor from '../src/components/admin/participants/ParticipantEditor';
 
 const participant: RosterRow = {
@@ -20,6 +21,7 @@ const participant: RosterRow = {
   college: null,
   grade: '2학년',
   gender: null,
+  applicationUpdatedAt: '2026-11-23T12:00:00',
   applicationStatus: 'APPROVED',
   participationStatus: 'APPROVED',
   registeredAt: '2026-11-23T12:00:00',
@@ -61,6 +63,30 @@ describe('참가자 수정 창의 소속 항목', () => {
     const form = render({ college: '구 단과대학', department: '구 학과', grade: '수료' });
     for (const value of ['구 단과대학', '구 학과', '수료']) {
       expect(form).toContain('>' + value + '<');
+    }
+  });
+});
+
+describe('참가 신청 삭제 확인 창', () => {
+  it('이름이 같은 사람과 다른 회차를 구분할 수 있게 대상과 취소 버튼을 표시한다', () => {
+    const html = renderToStaticMarkup(
+      <ParticipantDeleteDialog
+        row={participant}
+        eventId={participant.eventId}
+        eventTitle="제7회 독서마라톤"
+        onCancel={() => {}}
+        onDeleted={() => {}}
+        onStale={() => {}}
+      />,
+    );
+    for (const value of [
+      '제7회 독서마라톤',
+      participant.name,
+      participant.studentNo,
+      '취소',
+      '신청 삭제',
+    ]) {
+      expect(html).toContain(value);
     }
   });
 });

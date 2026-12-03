@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, apiRequest } from '../src/api/apiClient';
+import { deleteRosterRegistration } from '../src/api/adminRosterApi';
 import { getEventSummary } from '../src/api/eventApi';
 import { getCurrentParticipation, getReadingLogParticipation } from '../src/api/participationApi';
 import { getMyBookProgress, getReviewTargetBooks } from '../src/api/readingLogApi';
@@ -119,5 +120,66 @@ describe('독서일지 및 서재 기본 참가 회차', () => {
     vi.mocked(apiRequest).mockRejectedValueOnce(error);
     await expect(getReadingLogParticipation()).rejects.toBe(error);
     expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('참가자 명단에서 선택한 신청 삭제', () => {
+  it('승인·직접등록은 참가 번호로, 대기 신청은 신청 번호로 행사 안에서만 삭제한다', async () => {
+    vi.mocked(apiRequest).mockResolvedValue(null);
+    const timestamp = '2026-12-03T11:42:13.123456';
+    await deleteRosterRegistration(2, {
+      eventId: 2,
+      participationId: 17,
+      applicationId: 32,
+      applicationUpdatedAt: timestamp,
+    });
+    await deleteRosterRegistration(2, {
+      eventId: 2,
+      participationId: 5,
+      applicationId: null,
+      applicationUpdatedAt: null,
+    });
+    await deleteRosterRegistration(2, {
+      eventId: 2,
+      participationId: null,
+      applicationId: 17,
+      applicationUpdatedAt: timestamp,
+    });
+    expect(vi.mocked(apiRequest).mock.calls).toEqual([
+      ['/api/admin/participations/17?eventId=2', { method: 'DELETE' }],
+      ['/api/admin/participations/5?eventId=2', { method: 'DELETE' }],
+      [
+        '/api/admin/applications/17?eventId=2&expectedUpdatedAt=2026-12-03T11%3A42%3A13.123456',
+        { method: 'DELETE' },
+      ],
+    ]);
+  });
+
+  it('현재 행사와 다르거나 삭제 대상 번호가 없으면 요청하지 않는다', () => {
+    expect(() =>
+      deleteRosterRegistration(1, {
+        eventId: 2,
+        participationId: 3,
+        applicationId: 4,
+        applicationUpdatedAt: null,
+      }),
+    ).toThrow();
+    expect(() =>
+      deleteRosterRegistration(1, {
+        eventId: 1,
+        participationId: null,
+        applicationId: null,
+        applicationUpdatedAt: null,
+      }),
+    ).toThrow();
+    expect(() =>
+      deleteRosterRegistration(1, {
+        eventId: 1,
+        participationId: null,
+        applicationId: 17,
+        applicationUpdatedAt: null,
+      }),
+    ).toThrow();
+    expect(apiRequest).not.toHaveBeenCalled();
   });
 });
