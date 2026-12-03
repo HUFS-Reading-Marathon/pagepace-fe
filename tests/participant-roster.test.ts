@@ -25,6 +25,7 @@ const entry: RosterRow = {
   college: '영어대학',
   grade: '2',
   gender: null,
+  applicationUpdatedAt: '2026-11-23T12:00:00',
   applicationStatus: 'APPROVED',
   participationStatus: 'COMPLETED',
   registeredAt: '2026-11-23T10:00:00',

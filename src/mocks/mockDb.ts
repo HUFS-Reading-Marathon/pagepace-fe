@@ -43,6 +43,7 @@ export type MockApplication = {
   userId: number;
   status: AdminApplicationStatus;
   appliedAt: string;
+  updatedAt: string;
   rejectReason: string | null;
 };
 export type MockParticipation = {
@@ -392,6 +393,7 @@ export function createMockDb(): MockDb {
       userId,
       status,
       appliedAt,
+      updatedAt: appliedAt,
       rejectReason:
         status === 'REJECTED'
           ? '재학 여부를 확인할 수 없습니다. 학적 상태를 확인한 뒤 다시 신청해 주세요.'

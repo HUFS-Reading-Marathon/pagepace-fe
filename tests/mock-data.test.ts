@@ -101,6 +101,130 @@ describe('목 API', () => {
     expect((await call('/api/admin/events', { token: userToken })).status).toBe(403);
   });
 
+  it('신청 삭제는 해당 회차의 한 명만 처리하고 삭제 후 회원 계정은 유지한다', async () => {
+    const token = await login();
+    const seed = createMockDb();
+    const target = seed.applications.find(
+      (item) => item.eventId === 7 && item.status === 'APPLIED',
+    )!;
+    const path = '/api/admin/applications/' + target.applicationId;
+    const version = '&expectedUpdatedAt=' + encodeURIComponent(target.updatedAt);
+    const remove = { method: 'DELETE', token };
+    const before = (await call('/api/admin/applications?eventId=7', { token })).payload.data;
+    const otherEvent = (await call('/api/admin/participations/roster?eventId=6', { token })).payload
+      .data;
+    expect((await call(path + '?eventId=6' + version, remove)).status).toBe(404);
+    expect((await call(path + '?eventId=7' + version, { method: 'DELETE' })).status).toBe(401);
+    const member = seed.users.find((item) => item.userId === target.userId)!;
+    expect(
+      (
+        await call(path + '?eventId=7' + version, {
+          method: 'DELETE',
+          token: await login(member.studentNo),
+        })
+      ).status,
+    ).toBe(403);
+    expect((await call(path + '?eventId=7', remove)).status).toBe(400);
+    expect(
+      (await call(path + '?eventId=7&expectedUpdatedAt=2000-01-01T00:00:00', remove)).payload.code,
+    ).toBe('APPLICATION_CHANGED');
+    expect((await call(path + '?eventId=7' + version, remove)).status).toBe(200);
+    expect((await call(path + '?eventId=7' + version, remove)).status).toBe(404);
+    expect((await call('/api/admin/applications?eventId=7', { token })).payload.data).toEqual(
+      before.filter((row: { applicationId: number }) => row.applicationId !== target.applicationId),
+    );
+    expect(
+      (await call('/api/admin/participations/roster?eventId=6', { token })).payload.data,
+    ).toEqual(otherEvent);
+    expect(await login(member.studentNo)).toBeTruthy();
+  });
+  it('신청 승인 후 오래된 신청 삭제를 거절하며 등록 경로에서는 연결된 신청까지 삭제한다', async () => {
+    const token = await login();
+    const target = createMockDb().applications.find(
+      (item) => item.eventId === 7 && item.status === 'APPLIED',
+    )!;
+    const path = '/api/admin/applications/' + target.applicationId;
+    const version = '&expectedUpdatedAt=' + encodeURIComponent(target.updatedAt);
+    expect((await call(path + '/approve', { method: 'PATCH', token })).status).toBe(200);
+    expect(
+      (await call(path + '?eventId=7' + version, { method: 'DELETE', token })).payload.code,
+    ).toBe('APPLICATION_ALREADY_PROCESSED');
+    const roster = (await call('/api/admin/participations/roster?eventId=7', { token })).payload
+      .data;
+    const participation = roster.find(
+      (r: { applicationId: number }) => r.applicationId === target.applicationId,
+    );
+    expect(
+      (
+        await call('/api/admin/participations/' + participation.participationId + '?eventId=7', {
+          method: 'DELETE',
+          token,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await call(path, { token })).status).toBe(404);
+  });
+  it('직접 등록을 지워도 같은 회원의 다른 회차 참가는 보존한다', async () => {
+    const db = createMockDb();
+    const token = await login();
+    const member = db.participations.find(
+      (p) =>
+        p.eventId === 6 && !db.applications.some((a) => a.userId === p.userId && a.eventId === 7),
+    )!;
+    const course = db.courses.find((c) => c.eventId === 7)!;
+    const target = (
+      await call('/api/admin/participations', {
+        token,
+        method: 'POST',
+        ...json({ eventId: 7, courseId: course.courseId, userId: member.userId }),
+      })
+    ).payload.data;
+    const before = (await call('/api/admin/participations/roster?eventId=6', { token })).payload
+      .data;
+    expect(
+      (
+        await call('/api/admin/participations/' + target.participationId + '?eventId=7', {
+          method: 'DELETE',
+          token,
+        })
+      ).status,
+    ).toBe(200);
+    const after = (await call('/api/admin/participations/roster?eventId=7', { token })).payload
+      .data;
+    expect(
+      after.some(
+        (row: { participationId: number | null }) => row.participationId === target.participationId,
+      ),
+    ).toBe(false);
+    expect(
+      (await call('/api/admin/participations/roster?eventId=6', { token })).payload.data,
+    ).toEqual(before);
+  });
+
+  it('활동 기록이나 확정된 행사가 있는 참가자는 삭제하지 않는다', async () => {
+    const db = createMockDb();
+    const token = await login();
+    const remove = { method: 'DELETE', token };
+    const active = db.participations.find(
+      (p) => p.eventId === 6 && db.logs.some((log) => log.participationId === p.participationId),
+    )!;
+    const closed = db.participations.find(
+      (p) => db.events.find((e) => e.eventId === p.eventId)?.status === 'FINALIZED',
+    )!;
+    expect(
+      (await call('/api/admin/participations/' + active.participationId + '?eventId=6', remove))
+        .payload.code,
+    ).toBe('PARTICIPATION_HAS_RECORDS');
+    expect(
+      (
+        await call(
+          '/api/admin/participations/' + closed.participationId + '?eventId=' + closed.eventId,
+          remove,
+        )
+      ).payload.code,
+    ).toBe('EVENT_CLOSED');
+  });
+
   it('참가자 관리·독서일지·랭킹의 같은 참가자 정보가 서로 일치한다', async () => {
     const token = await login();
     const roster = (await call('/api/admin/participations/roster?eventId=6', { token })).payload
