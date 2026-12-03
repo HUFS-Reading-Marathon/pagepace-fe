@@ -9,6 +9,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../../api/apiClient';
 import BookCover from '../../components/logs/BookCover';
 import BookSearchField from '../../components/logs/BookSearchField';
+import { bookInquiryWritePath } from '../inquiries/bookInquiryState';
 import { getReadingLogParticipation, getMyParticipations } from '../../api/participationApi';
 import {
   createReadingLog,
@@ -291,6 +292,11 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
             : `이 회차의 일지 접수가 닫혀 있습니다. 접수 기간은 ${participation.eventStartDate} ~ ${participation.eventEndDate}입니다.`}
         </p>
         <Link to="/logs">내 독서일지 보기</Link>
+        <p>
+          <Link to="/inquiries/books/new" target="_blank" rel="noopener noreferrer">
+            도서 문의하기 ↗
+          </Link>
+        </p>
       </main>
     );
   }
@@ -317,7 +323,10 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
       <main className="page-container">
         <h1>{editingLogId ? '독서일지 수정' : '독서일지 작성'}</h1>
         <p role="alert">{errorMessage}</p>
-        <Link to="/logs">나의 서재</Link> <Link to="/inquiries?view=books">내 도서 문의</Link>
+        <Link to="/logs">나의 서재</Link>{' '}
+        <Link to="/inquiries/books/new" target="_blank" rel="noopener noreferrer">
+          도서 문의하기 ↗
+        </Link>
       </main>
     );
   }
@@ -505,6 +514,15 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                               </div>
                             )}
                           </dl>
+                          {(isPageInvalid || availablePages === 0) && (
+                            <Link
+                              to={bookInquiryWritePath('', book.selectedBook)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              이 도서 문의하기 ↗
+                            </Link>
+                          )}
                         </div>
                         <button
                           type="button"
@@ -540,6 +558,12 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                 : '다른 책 추가하기'}
             </button>
 
+            <div className="reading-book-inquiry-action">
+              <span>등록하기 어려운 책이 있나요?</span>{' '}
+              <Link to="/inquiries/books/new" target="_blank" rel="noopener noreferrer">
+                도서 문의하기 ↗
+              </Link>
+            </div>
             <div className="reading-log-summary">
               <div className="reading-log-summary-item">
                 <span>오늘 읽은 페이지</span>

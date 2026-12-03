@@ -431,10 +431,10 @@ export default function AdminBookRequestsPanel() {
     <section className="admin-book-requests" aria-labelledby="book-request-tab-title">
       <div className="roster-heading book-request-tab-heading">
         <h2 id="book-request-tab-title" className="sr-only">
-          도서 문의
+          이전 도서 확인 요청
         </h2>
         <p className="book-request-tab-lead">
-          도서를 연결하면 최초 요청일과 읽은 쪽수로 독서일지가 생기고, 일지 검토에서 승인합니다.
+          이전 요청을 소장 도서에 연결하면 최초 요청일과 쪽수로 심사 대기 독서일지를 만듭니다.
         </p>
         <div className="roster-heading-actions">
           <label>

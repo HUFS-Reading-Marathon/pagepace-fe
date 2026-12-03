@@ -1295,6 +1295,20 @@
   font-size: 12px;
 }
 
+.reading-book-search-guide--single {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.reading-book-search-guide--single .btn {
+  width: auto;
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
 /* 검색 결과가 없거나 쪽수를 확인할 수 없을 때의 도서 문의 안내 */
 .reading-book-search-inquiry {
   font-size: 13px;

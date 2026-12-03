@@ -132,7 +132,7 @@ describe('서평 개별 확인 표', () => {
       rows: [verified],
       search: { ...INITIAL_REVIEW_SEARCH, filter: 'verified' },
     });
-    expect(html).toContain('>상세 보기</button>');
+    expect(html).toContain('>상세 보기</a>');
     expect(html).toContain('data-verified="true">확인 완료');
     expect(html).toContain('<small>확인 </small>2026-11-21 09:00');
   });
@@ -202,6 +202,7 @@ describe('서평 상세 확인 이동', () => {
     const html = renderToStaticMarkup(
       <DetailNavBar
         noun="서평"
+        links={{ back: '?tab=manual', next: '?participantBookId=9' }}
         position={{ index: 0, total: 30 }}
         onBack={vi.fn()}
         onNext={vi.fn()}
@@ -210,7 +211,7 @@ describe('서평 상세 확인 이동', () => {
     expect(html).toContain('aria-label="서평 이동"');
     expect(html).toContain('목록으로');
     expect(html).toContain('1 / 30');
-    expect(html).toMatch(/disabled=""[^>]*>이전 서평<\/button>/);
-    expect(html).toMatch(/<button[^>]*class="admin-button">다음 서평<\/button>/);
+    expect(html).toMatch(/aria-disabled="true"[^>]*>이전 서평<\/a>/);
+    expect(html).toMatch(/<a[^>]*href="\?participantBookId=9"[^>]*>다음 서평<\/a>/);
   });
 });

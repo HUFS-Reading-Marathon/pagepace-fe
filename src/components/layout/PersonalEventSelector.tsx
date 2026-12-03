@@ -6,14 +6,14 @@ import type { MyParticipation } from '../../types/participation';
 import { useAuth } from '../../auth';
 
 /**
- * 회차 선택이 의미 있는 화면: 나의 현황, 나의 서재, 독서일지 작성, 도서 문의 작성·목록
+ * 회차 선택이 의미 있는 화면: 나의 현황, 나의 서재, 독서일지 작성, 이전 도서 확인 요청 목록
  * (상세·수정·계정 설정 제외)
  */
-const SELECTOR_PATHS = ['/my', '/logs', '/logs/new', '/inquiries/books/new'];
+const SELECTOR_PATHS = ['/my', '/logs', '/logs/new'];
 
 function showsSelector(pathname: string, search: string) {
   if (SELECTOR_PATHS.includes(pathname)) return true;
-  // 문의 게시판은 도서 문의 탭에서만 회차별 내역을 봅니다.
+  // 이전 도서 확인 요청은 참가 회차별로 조회합니다.
   return pathname === '/inquiries' && new URLSearchParams(search).get('view') === 'books';
 }
 

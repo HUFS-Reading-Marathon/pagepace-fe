@@ -135,9 +135,49 @@ describe('독서일지 상세 검토 화면', () => {
     expect(failed).not.toContain('검토 영역');
   });
 
+  it('여러 권을 함께 승인할 때 서평이 확인된 책의 거리만 표시한다', () => {
+    const book: AdminReadingLogResponse['books'][number] = {
+      readingLogBookId: 1,
+      bookTitle: '1984',
+      author: null,
+      publisher: null,
+      isbn: null,
+      coverImageUrl: null,
+      totalBookPages: 348,
+      submittedReadPages: 20,
+      existingApprovedReadPages: 0,
+      expectedApprovedReadPages: 20,
+      remainingPagesAfterApproval: 328,
+      completedAfterApproval: false,
+      pageExceeded: false,
+      warningMessage: null,
+      displayOrder: 0,
+      reviewVerified: true,
+    };
+    const html = render({
+      log: {
+        ...log,
+        books: [
+          book,
+          {
+            ...book,
+            readingLogBookId: 2,
+            bookTitle: '모순',
+            submittedReadPages: 100,
+            reviewVerified: false,
+          },
+        ],
+      },
+    });
+    expect(html).toContain('일지 승인 시 반영 거리');
+    expect(html).toContain('100m');
+    expect(html).not.toContain('600m');
+  });
+
   it('목록에서 승인·반려된 일지는 상세 보기로 연다', () => {
     const html = renderToStaticMarkup(
       <ReadingLogQueueList
+        detailHref={(id) => `/admin/logs?eventId=1&logId=${id}`}
         rows={[log, { ...log, readingLogId: 42, status: 'APPROVED' }]}
         total={2}
         page={0}
@@ -165,8 +205,8 @@ describe('독서일지 상세 검토 화면', () => {
         onOpen={vi.fn()}
       />,
     );
-    expect(html).toContain('>검토하기</button>');
-    expect(html).toContain('>상세 보기</button>');
+    expect(html).toContain('>검토하기</a>');
+    expect(html).toContain('>상세 보기</a>');
     expect(html).not.toContain('log-review__books');
   });
 });

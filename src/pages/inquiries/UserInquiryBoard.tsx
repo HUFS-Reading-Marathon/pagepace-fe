@@ -10,6 +10,7 @@ import {
   type InquiryListing,
 } from '../../api/inquiryApi';
 import UserPageHeader from '../../components/layout/UserPageHeader';
+import InquiryBookDetails from './InquiryBookDetails';
 import UserBookInquiryList from './UserBookInquiryList';
 import { formatKoDateKey } from '../../utils/date';
 import {
@@ -33,7 +34,7 @@ const SEARCH_PLACEHOLDER: Record<UserInquiryView, string> = {
   faq: '질문 또는 답변 검색',
   public: '제목 또는 내용 검색',
   mine: '제목 또는 내용 검색',
-  books: '도서명 또는 ISBN 검색',
+  books: '도서명, 저자 또는 출판사 검색',
 };
 
 const EMPTY_MESSAGE: Record<UserInquiryView, string> = {
@@ -116,6 +117,7 @@ function QuestionItem({ item, mine }: { item: Inquiry; mine: boolean }) {
       <Panel id={panelId} open={open}>
         <section className="inquiry-board__question" aria-label="문의 내용">
           <h4>문의 내용</h4>
+          <InquiryBookDetails book={item.book} />
           <p>{item.content}</p>
         </section>
         {state === 'answered' ? (
@@ -161,10 +163,11 @@ export default function UserInquiryBoard() {
   const ready = !isInitializing;
   const scope = JSON.stringify([view, user?.userId, user?.role]);
   const key = JSON.stringify([view, query, page, attempt, user?.userId ?? null]);
+  const [legacyOpen, setLegacyOpen] = useState(false);
+  const [legacyPage, setLegacyPage] = useState(0);
   const books = view === 'books';
   useEffect(() => {
-    // 도서 문의 탭은 도서 확인 요청 목록을 따로 불러옵니다(일반 문의 API를 부르지 않음).
-    if (!ready || view === 'books') return;
+    if (!ready) return;
     let current = true;
     loadInquiries(view, false, query, page)
       .then((rows) => {
@@ -267,87 +270,87 @@ export default function UserInquiryBoard() {
         )}
       </form>
 
-      {books ? (
-        <UserBookInquiryList
-          key={user?.userId}
-          query={query}
-          page={page}
-          onPage={(next) => go({ page: next })}
-        />
-      ) : (
-        <div aria-live="polite" aria-busy={result?.key !== key}>
-          {error && (
-            <p className="inquiry-board__message" role="alert">
-              {error}{' '}
-              <button type="button" onClick={() => setAttempt((value) => value + 1)}>
-                다시 불러오기
-              </button>
-            </p>
-          )}
-          {!rows && error ? null : !rows ? (
-            <ContentSkeleton variant="list" label="목록을 불러오는 중입니다." />
-          ) : rows.items.length === 0 ? (
-            <p className="inquiry-board__message">
-              {query ? `“${query}”에 해당하는 항목이 없습니다.` : EMPTY_MESSAGE[view]}
-            </p>
-          ) : (
-            <>
-              {view !== 'faq' && (
-                <div className="inquiry-board__columns" aria-hidden="true">
-                  <span>제목</span>
-                  <span>답변 상태</span>
-                </div>
+      <div aria-live="polite" aria-busy={result?.key !== key}>
+        {error && (
+          <p className="inquiry-board__message" role="alert">
+            {error}{' '}
+            <button type="button" onClick={() => setAttempt((value) => value + 1)}>
+              다시 불러오기
+            </button>
+          </p>
+        )}
+        {!rows && error ? null : !rows ? (
+          <ContentSkeleton variant="list" label="목록을 불러오는 중입니다." />
+        ) : rows.items.length === 0 ? (
+          <p className="inquiry-board__message">
+            {query ? `“${query}”에 해당하는 항목이 없습니다.` : EMPTY_MESSAGE[view]}
+          </p>
+        ) : (
+          <>
+            {view !== 'faq' && (
+              <div className="inquiry-board__columns" aria-hidden="true">
+                <span>제목</span>
+                <span>답변 상태</span>
+              </div>
+            )}
+            <ul
+              className={`inquiry-board__list${view === 'faq' ? ' is-faq' : ''}`}
+              aria-label={USER_VIEW_LABELS[view]}
+            >
+              {rows.items.map((item, index) =>
+                view === 'faq' ? (
+                  <FaqItem
+                    key={item.id}
+                    item={item}
+                    number={(result?.page ?? page) * INQUIRIES_PER_PAGE + index + 1}
+                  />
+                ) : (
+                  <QuestionItem key={item.id} item={item} mine={view === 'mine' || books} />
+                ),
               )}
-              <ul
-                className={`inquiry-board__list${view === 'faq' ? ' is-faq' : ''}`}
-                aria-label={USER_VIEW_LABELS[view]}
-              >
-                {rows.items.map((item, index) =>
-                  view === 'faq' ? (
-                    <FaqItem
-                      key={item.id}
-                      item={item}
-                      number={(result?.page ?? page) * INQUIRIES_PER_PAGE + index + 1}
-                    />
-                  ) : (
-                    <QuestionItem key={item.id} item={item} mine={view === 'mine'} />
-                  ),
-                )}
-              </ul>
-              {rows.pages > 1 && (
-                <nav
-                  className="inquiry-board__pages"
-                  aria-label={`${USER_VIEW_LABELS[view]} 페이지`}
+            </ul>
+            {rows.pages > 1 && (
+              <nav className="inquiry-board__pages" aria-label={`${USER_VIEW_LABELS[view]} 페이지`}>
+                <button type="button" disabled={page === 0} onClick={() => go({ page: page - 1 })}>
+                  이전
+                </button>
+                {Array.from({ length: rows.pages }, (_, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    aria-current={index === page ? 'page' : undefined}
+                    onClick={() => go({ page: index })}
+                  >
+                    {index + 1}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={page >= rows.pages - 1}
+                  onClick={() => go({ page: page + 1 })}
                 >
-                  <button
-                    type="button"
-                    disabled={page === 0}
-                    onClick={() => go({ page: page - 1 })}
-                  >
-                    이전
-                  </button>
-                  {Array.from({ length: rows.pages }, (_, index) => (
-                    <button
-                      key={index}
-                      type="button"
-                      aria-current={index === page ? 'page' : undefined}
-                      onClick={() => go({ page: index })}
-                    >
-                      {index + 1}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    disabled={page >= rows.pages - 1}
-                    onClick={() => go({ page: page + 1 })}
-                  >
-                    다음
-                  </button>
-                </nav>
-              )}
-            </>
+                  다음
+                </button>
+              </nav>
+            )}
+          </>
+        )}
+      </div>
+      {books && (
+        <details
+          className="book-inquiry-legacy"
+          onToggle={(e) => setLegacyOpen(e.currentTarget.open)}
+        >
+          <summary>이전 도서 확인 요청 내역</summary>
+          {legacyOpen && (
+            <UserBookInquiryList
+              key={user?.userId}
+              query={query}
+              page={legacyPage}
+              onPage={setLegacyPage}
+            />
           )}
-        </div>
+        </details>
       )}
     </main>
   );

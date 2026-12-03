@@ -1,4 +1,5 @@
 import { apiRequest, ApiError } from './apiClient';
+import type { ReviewLogCounts } from './adminReadingLogApi';
 export type ReviewImportBatch = {
   id: number;
   eventId: number;
@@ -8,7 +9,7 @@ export type ReviewImportBatch = {
   createdAt: string;
   uploadedBy: string;
 };
-export type ReviewCandidate = {
+export type ReviewCandidate = ReviewLogCounts & {
   participantBookId: number;
   name: string;
   studentNo: string;
@@ -17,7 +18,10 @@ export type ReviewCandidate = {
   approvedPages: number;
   uncreditedPages: number;
   distanceToCreditMeter: number;
-  matchType: 'LIBRARY_ID' | 'TITLE';
+  matchType: 'LIBRARY_ID' | 'TITLE' | 'MANUAL_SELECTION';
+  author?: string | null;
+  publisher?: string | null;
+  isbn?: string | null;
 };
 export type ReviewVerification = {
   id: number;
@@ -67,7 +71,8 @@ export type ReviewConfirmation = {
   participantBookId: number;
   expectedApprovedPages: number;
   expectedUncreditedPages: number;
-  evidenceChecked: boolean;
+  expectedPendingLogCount?: number;
+  expectedPendingReadPages?: number;
   note: string;
 };
 const PATH = '/api/admin/review-imports';

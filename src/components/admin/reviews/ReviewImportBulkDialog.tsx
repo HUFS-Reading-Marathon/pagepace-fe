@@ -1,7 +1,14 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
+import { METERS_PER_PAGE } from '../../../constants/reading';
 import type { ImportedReview } from '../../../api/reviewImportApi';
 import { useModalDialog } from '../../../hooks/useModalDialog';
-import { formatMeters, formatPages, getDefaultCandidate } from '../../../types/adminReviewImport';
+import {
+  formatMeters,
+  formatPages,
+  getDefaultCandidate,
+  sumReviewCredit,
+  REVIEW_AUTO_CREDIT_GUIDE,
+} from '../../../types/adminReviewImport';
 
 type ReviewImportBulkDialogProps = {
   rows: ImportedReview[];
@@ -17,7 +24,6 @@ function ReviewImportBulkDialog({
   onCancel,
   onConfirm,
 }: ReviewImportBulkDialogProps) {
-  const [checked, setChecked] = useState(false);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const running = progress !== null;
   const { handleBackdropMouseDown } = useModalDialog({
@@ -27,16 +33,8 @@ function ReviewImportBulkDialog({
     initialFocusRef: cancelButtonRef,
     restoreFocus: true,
   });
-  const totals = rows.reduce(
-    (sum, row) => {
-      const candidate = getDefaultCandidate(row);
-      return {
-        pages: sum.pages + (candidate?.uncreditedPages ?? 0),
-        meters: sum.meters + (candidate?.distanceToCreditMeter ?? 0),
-      };
-    },
-    { pages: 0, meters: 0 },
-  );
+  const totals = sumReviewCredit(rows);
+  const books = new Set<number>();
 
   return (
     <div className="admin-review-bulk__backdrop" onMouseDown={handleBackdropMouseDown}>
@@ -48,11 +46,10 @@ function ReviewImportBulkDialog({
         aria-describedby="reviewBulkDescription"
       >
         <header>
-          <h2 id="reviewBulkTitle">선택한 서평 {rows.length}건 반영</h2>
-          <p id="reviewBulkDescription">
-            회원번호·도서 ID·이름이 모두 일치하고 확인 사항이 없는 서평입니다. 아래 분량이 각
-            참가자의 인정 거리에 더해집니다.
-          </p>
+          <h2 id="reviewBulkTitle">
+            선택한 서평 {rows.length}건 {totals.meters === 0 ? '먼저 확인' : '반영'}
+          </h2>
+          <p id="reviewBulkDescription">{REVIEW_AUTO_CREDIT_GUIDE}</p>
         </header>
 
         <div className="admin-review-bulk__table-wrapper">
@@ -63,29 +60,45 @@ function ReviewImportBulkDialog({
                 <th scope="col">작성자</th>
                 <th scope="col">도서</th>
                 <th scope="col" className="admin-review-table__number">
-                  인정 쪽수
+                  이번 반영 쪽수
                 </th>
                 <th scope="col" className="admin-review-table__number">
-                  인정 거리
+                  지금 추가할 거리
                 </th>
+                {totals.pendingMeters > 0 && (
+                  <th scope="col" className="admin-review-table__number">
+                    대기 일지 승인 시
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => {
-                const candidate = getDefaultCandidate(row);
+                const match = getDefaultCandidate(row);
+                const duplicate = !!match && books.has(match.participantBookId);
+                const candidate = duplicate ? undefined : match;
+                if (match) books.add(match.participantBookId);
                 return (
                   <tr key={row.id}>
                     <td>{row.sourceRow}</td>
                     <td>
                       {row.memberName} <small>{row.memberNo}</small>
                     </td>
-                    <td>{candidate?.bookTitle ?? row.bookTitle}</td>
+                    <td>
+                      {match?.bookTitle ?? row.bookTitle}
+                      {duplicate && <small>같은 참가자·도서 중복</small>}
+                    </td>
                     <td className="admin-review-table__number">
                       {formatPages(candidate?.uncreditedPages ?? 0)}
                     </td>
                     <td className="admin-review-table__number">
                       {formatMeters(candidate?.distanceToCreditMeter ?? 0)}
                     </td>
+                    {totals.pendingMeters > 0 && (
+                      <td className="admin-review-table__number">
+                        {formatMeters((candidate?.pendingReadPages ?? 0) * METERS_PER_PAGE)}
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -97,20 +110,15 @@ function ReviewImportBulkDialog({
                 </th>
                 <td className="admin-review-table__number">{formatPages(totals.pages)}</td>
                 <td className="admin-review-table__number">{formatMeters(totals.meters)}</td>
+                {totals.pendingMeters > 0 && (
+                  <td className="admin-review-table__number">
+                    {formatMeters(totals.pendingMeters)}
+                  </td>
+                )}
               </tr>
             </tfoot>
           </table>
         </div>
-
-        <label className="admin-review-bulk__check">
-          <input
-            type="checkbox"
-            checked={checked}
-            disabled={running}
-            onChange={(event) => setChecked(event.target.checked)}
-          />
-          <span>선택한 서평의 작성자·도서·원문과 행사 인정 기간을 확인했습니다.</span>
-        </label>
 
         <footer>
           {running && (
@@ -130,10 +138,12 @@ function ReviewImportBulkDialog({
           <button
             type="button"
             className="admin-button admin-button--primary"
-            disabled={!checked || running}
+            disabled={running}
             onClick={onConfirm}
           >
-            {running ? '반영 중…' : `${rows.length}건 반영`}
+            {running
+              ? '처리 중…'
+              : `${rows.length}건 ${totals.meters === 0 ? '먼저 확인' : '반영'}`}
           </button>
         </footer>
       </section>

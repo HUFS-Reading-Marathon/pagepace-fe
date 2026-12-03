@@ -70,12 +70,11 @@ function UsageHelp() {
           <ol>
             <li>솔라스에서 대회 기간으로 서평을 조회합니다.</li>
             <li>조회 결과를 엑셀(.xlsx)로 내려받습니다.</li>
-            <li>파일을 올리면 승인된 독서일지와 회원번호·도서를 대조합니다.</li>
+            <li>파일을 올리면 제출된 독서일지와 회원번호·도서를 대조합니다.</li>
           </ol>
           <p>
             업로드만으로는 거리가 반영되지 않습니다. 대조 결과를 확인한 뒤 반영할 서평을 고릅니다.
           </p>
-          <p>열 순서: ID, TITLE, ETC_CONTENT, MEMBER_NO, NAME, TITLE_1, CONTENT, LAST_UPDATED</p>
         </div>
       )}
     </span>

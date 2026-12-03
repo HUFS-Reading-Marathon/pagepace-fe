@@ -76,9 +76,7 @@ function DashboardEventOverview({
         </span>
         <div>
           <span>행사 운영</span>
-          <strong id="dashboardEventOverviewTitle">
-            {event ? `${event.roundNo}회 · ${event.title}` : '등록된 행사 없음'}
-          </strong>
+          <strong id="dashboardEventOverviewTitle">{event?.title ?? '등록된 행사 없음'}</strong>
         </div>
       </div>
 

@@ -240,7 +240,7 @@ function AdminOperationsDashboardPage() {
           >
             {events.map((event) => (
               <option key={event.eventId} value={event.eventId}>
-                {event.roundNo}회 · {event.title}
+                {event.title}
               </option>
             ))}
           </select>

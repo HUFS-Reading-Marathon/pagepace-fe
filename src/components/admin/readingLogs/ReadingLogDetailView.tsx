@@ -1,8 +1,10 @@
+import DetailNavBar from '../table/DetailNavBar';
 import ContentSkeleton from '../../layout/ContentSkeleton';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { AdminReadingLogResponse } from '../../../types/adminReadingLogApi';
 import { READING_LOG_STATUS_LABELS } from '../../../types/readingLog';
 import { formatKoDateTime24 } from '../../../utils/date';
+import { METERS_PER_PAGE } from '../../../constants/reading';
 import './reading-log-detail.css';
 
 type Props = {
@@ -14,6 +16,7 @@ type Props = {
   error?: string;
   busy?: boolean;
   feedback?: ReactNode;
+  links?: { back: string; previous?: string; next?: string };
   onList: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -32,6 +35,7 @@ export default function ReadingLogDetailView({
   busy = false,
   feedback,
   onList,
+  links,
   onPrevious,
   onNext,
   autoNext,
@@ -39,6 +43,15 @@ export default function ReadingLogDetailView({
 }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const logId = log?.readingLogId;
+  const creditOnApproval =
+    log?.status === 'SUBMITTED' &&
+    log.books.length > 0 &&
+    log.books.every((book) => typeof book.reviewVerified === 'boolean')
+      ? log.books.reduce(
+          (sum, book) => sum + (book.reviewVerified ? book.submittedReadPages : 0),
+          0,
+        ) * METERS_PER_PAGE
+      : null;
   // 다른 일지로 바뀌면 제목으로 초점을 옮겨, 화면 낭독기와 키보드 사용자가 새 일지에서 시작하게 합니다.
   useEffect(() => {
     if (logId != null) heading.current?.focus({ preventScroll: false });
@@ -46,34 +59,15 @@ export default function ReadingLogDetailView({
 
   return (
     <article className="log-detail" aria-busy={loading}>
-      <nav className="log-detail__bar" aria-label="일지 이동">
-        <button type="button" className="admin-button" disabled={busy} onClick={onList}>
-          <span aria-hidden="true">←</span> 목록으로
-        </button>
-        <div className="log-detail__step">
-          {position && (
-            <span className="log-detail__position">
-              {(position.index + 1).toLocaleString()} / {position.total.toLocaleString()}
-            </span>
-          )}
-          <button
-            type="button"
-            className="admin-button"
-            disabled={busy || !onPrevious}
-            onClick={onPrevious}
-          >
-            이전 일지
-          </button>
-          <button
-            type="button"
-            className="admin-button"
-            disabled={busy || !onNext}
-            onClick={onNext}
-          >
-            다음 일지
-          </button>
-        </div>
-      </nav>
+      <DetailNavBar
+        noun="일지"
+        position={position}
+        busy={busy}
+        links={links}
+        onBack={onList}
+        onPrevious={onPrevious}
+        onNext={onNext}
+      />
 
       {feedback}
 
@@ -127,10 +121,14 @@ export default function ReadingLogDetailView({
               </dd>
             </div>
             <div>
-              <dt>제출 기준 환산 거리</dt>
+              <dt>
+                {creditOnApproval === null ? '제출 기준 환산 거리' : '일지 승인 시 반영 거리'}
+              </dt>
               <dd>
-                {log.convertedDistanceMeter.toLocaleString('ko-KR')}m
-                <small> 서평 확인 후 인정</small>
+                {(creditOnApproval ?? log.convertedDistanceMeter).toLocaleString('ko-KR')}m
+                <small>
+                  {creditOnApproval === null ? ' 서평 확인 후 인정' : ' 서평 확인된 책 기준'}
+                </small>
               </dd>
             </div>
             {log.reviewedAt && (

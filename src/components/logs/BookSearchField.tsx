@@ -14,13 +14,20 @@ const SEARCH_DEBOUNCE_MS = 350;
 
 type BookSearchFieldProps = {
   query: string;
+  inquiryLookup?: boolean;
   selectedBook: BookSearchResult | null;
   onQueryChange: (query: string) => void;
   onSelect: (book: BookSearchResult) => void;
 };
 
 /** 도서관 소장 도서 검색 입력 + 자동완성 결과 목록 */
-function BookSearchField({ query, selectedBook, onQueryChange, onSelect }: BookSearchFieldProps) {
+function BookSearchField({
+  query,
+  selectedBook,
+  onQueryChange,
+  onSelect,
+  inquiryLookup = false,
+}: BookSearchFieldProps) {
   const [manualSearch, setManualSearch] = useState<{ title: string } | null>(null);
   const [response, setResponse] = useState({
     query: '',
@@ -84,9 +91,7 @@ function BookSearchField({ query, selectedBook, onQueryChange, onSelect }: BookS
   return (
     <div className="reading-book-search">
       <label className="reading-log-field">
-        <span>
-          도서 검색 <em>*</em>
-        </span>
+        <span>도서 검색 {!inquiryLookup && <em>*</em>}</span>
         <div className="reading-book-search-input">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
@@ -99,6 +104,7 @@ function BookSearchField({ query, selectedBook, onQueryChange, onSelect }: BookS
               onQueryChange(event.target.value);
             }}
             onKeyDown={(event) => {
+              if (inquiryLookup && event.key === 'Enter') event.preventDefault();
               if (event.key === 'Enter' && !selectedBook && normalizedQuery.length === 1) {
                 event.preventDefault();
                 if (!event.nativeEvent.isComposing && !waiting)
@@ -113,21 +119,29 @@ function BookSearchField({ query, selectedBook, onQueryChange, onSelect }: BookS
       </label>
 
       {/* 검색 결과가 없거나 쪽수를 확인할 수 없는 책만 있으면 도서 문의로 안내하고, 입력한 제목·ISBN을 넘깁니다. */}
-      {inquiryHint && (
+      {!inquiryLookup && response.empty && inquiryHint && (
         <p className="reading-book-search-guide reading-book-search-inquiry" role="status">
-          {inquiryHint} <Link to={bookInquiryWritePath(normalizedQuery)}>도서 문의하기</Link>
+          {inquiryHint}{' '}
+          <Link
+            to={bookInquiryWritePath(normalizedQuery)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            도서 문의하기 ↗
+          </Link>
         </p>
       )}
       {!selectedBook && normalizedQuery.length === 1 && (
-        <div className="reading-book-search-guide">
+        <div className="reading-book-search-guide reading-book-search-guide--single">
           <button
+            className="btn btn-secondary"
             type="button"
             disabled={waiting}
             onClick={() => setManualSearch({ title: normalizedQuery })}
           >
             한 글자 제목 검색
-          </button>{' '}
-          책 뒷면의 ISBN으로도 검색할 수 있습니다.
+          </button>
+          <span>책 뒷면의 ISBN으로도 검색할 수 있습니다.</span>
         </div>
       )}
 
@@ -140,35 +154,46 @@ function BookSearchField({ query, selectedBook, onQueryChange, onSelect }: BookS
             <p className="reading-book-search-empty">{response.message}</p>
           ) : (
             response.results.map((result) => (
-              <button
-                key={result.libraryBookId}
-                type="button"
-                className="reading-book-search-result"
-                onClick={() => onSelect(result)}
-                disabled={!result.pageCount}
-                role="option"
-                aria-selected="false"
-              >
-                <span className="reading-book-search-cover">
-                  <BookCover book={result} />
-                </span>
-                <span className="reading-book-search-copy">
-                  <strong>{result.title}</strong>
-                  <span>
-                    {result.author || '저자 미상'}
-                    {result.publisher ? ` · ${result.publisher}` : ''}
+              <div key={result.libraryBookId}>
+                <button
+                  type="button"
+                  className="reading-book-search-result"
+                  onClick={() => onSelect(result)}
+                  disabled={!result.pageCount && !inquiryLookup}
+                  role="option"
+                  aria-selected="false"
+                >
+                  <span className="reading-book-search-cover">
+                    <BookCover book={result} />
                   </span>
-                  <small>
-                    {result.pageCount
-                      ? `${result.pageCount.toLocaleString()}쪽`
-                      : '전체 페이지 정보 없음'}
-                    {result.libraries.length > 0 ? ` · ${result.libraries.join(', ')}` : ''}
-                  </small>
-                </span>
-                <span className="reading-book-search-select">
-                  {result.pageCount ? '선택' : '선택 불가'}
-                </span>
-              </button>
+                  <span className="reading-book-search-copy">
+                    <strong>{result.title}</strong>
+                    <span>
+                      {result.author || '저자 미상'}
+                      {result.publisher ? ` · ${result.publisher}` : ''}
+                    </span>
+                    <small>
+                      {result.pageCount
+                        ? `${result.pageCount.toLocaleString()}쪽`
+                        : '전체 페이지 정보 없음'}
+                      {result.libraries.length > 0 ? ` · ${result.libraries.join(', ')}` : ''}
+                    </small>
+                  </span>
+                  <span className="reading-book-search-select">
+                    {result.pageCount || inquiryLookup ? '선택' : '선택 불가'}
+                  </span>
+                </button>
+                {!inquiryLookup && !result.pageCount && (
+                  <Link
+                    className="reading-book-search-inquiry"
+                    to={bookInquiryWritePath('', result)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {result.title} 도서 문의하기 ↗
+                  </Link>
+                )}
+              </div>
             ))
           )}
         </div>

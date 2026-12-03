@@ -12,7 +12,12 @@ describe('일시적 연결 장애 후 인증 갱신', () => {
       setItem: (key: string, value: string) => values.set(key, value),
       removeItem: (key: string) => values.delete(key),
     });
-    vi.stubGlobal('sessionStorage', { removeItem: vi.fn() });
+    const tabValues = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => tabValues.get(key) ?? null,
+      setItem: (key: string, value: string) => tabValues.set(key, value),
+      removeItem: (key: string) => tabValues.delete(key),
+    });
     vi.stubGlobal('window', new EventTarget());
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);

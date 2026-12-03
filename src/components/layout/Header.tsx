@@ -216,6 +216,11 @@ function Header() {
                 </Link>
               ),
             )}
+            {isAuthenticated && (
+              <a href="/login" target="_blank" rel="noopener">
+                다른 계정으로 로그인
+              </a>
+            )}
           </nav>
         </div>
       </div>
@@ -258,18 +263,15 @@ function Header() {
                   .join(' ')}
                 onMouseLeave={() => setIsMyLibraryDropdownHidden(false)}
               >
-                <button
-                  type="button"
+                <Link
+                  to="/my"
                   className="nav-dropdown-trigger"
                   aria-haspopup="true"
                   aria-current={isMyLibraryActive ? 'page' : undefined}
-                  onClick={() => {
-                    hideMyLibraryDropdown();
-                    navigate('/my');
-                  }}
+                  onClick={hideMyLibraryDropdown}
                 >
                   나의 기록
-                </button>
+                </Link>
                 <div className="nav-dropdown-menu" aria-label="나의 기록">
                   {MY_LIBRARY_ITEMS.map((item) => {
                     const isActive = isMyLibraryItemActive(item.href, location.pathname);
@@ -390,6 +392,11 @@ function Header() {
               </div>
             )}
 
+            {isAuthenticated && (
+              <a href="/login" target="_blank" rel="noopener" onClick={closeMobileMenu}>
+                다른 계정으로 로그인
+              </a>
+            )}
             {hasAuthSession ? (
               <button type="button" className="mobile-auth-button" onClick={handleLogout}>
                 로그아웃

@@ -1,3 +1,4 @@
+import AdminActionLink from '../../components/admin/table/AdminActionLink';
 import ApprovedBookLogs from '../../components/admin/reviews/ApprovedBookLogs';
 import EvidenceHistory from '../../components/admin/reviews/EvidenceHistory';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -32,25 +33,13 @@ import {
   verifyAdminReview,
   type AdminReviewTarget,
 } from '../../api/adminReadingLogApi';
+import { canVerifyReview } from '../../types/adminReviewImport';
 import { METERS_PER_PAGE } from '../../constants/reading';
 import type { AdminEvent } from '../../types/adminEvent';
 import { formatKoDateTime24 } from '../../utils/date';
 import { preferredAdminEvent } from '../../utils/eventSelection';
 import { useAdminEventState } from '../../hooks/useAdminEventState';
 import '../../styles/admin-reviews.css';
-
-const REVIEW_CHECK_ITEMS = [
-  {
-    key: 'author-book',
-    label: '작성자와 도서 확인',
-    description: '도서관 서평의 작성자·도서가 이 참가자와 책 정보와 일치합니다.',
-  },
-  {
-    key: 'date-content',
-    label: '기간과 원문 확인',
-    description: '행사 기간에 작성·수정된 이 책의 서평 원문을 확인했습니다.',
-  },
-] as const;
 
 const AUTO_NEXT_KEY = 'pagepace:admin:review-auto-next';
 const LEAVE_WITH_DRAFT =
@@ -84,25 +73,14 @@ const EMPTY_EVIDENCE = {
 function reviewTimeLabel(target: AdminReviewTarget) {
   if (target.reviewSubmittedAt) return `서평 제출 ${formatKoDateTime24(target.reviewSubmittedAt)}`;
   if (target.reviewVerifiedAt) return `서평 확인 ${formatKoDateTime24(target.reviewVerifiedAt)}`;
-  return '승인된 일지 · 참가자 알림 없음';
+  return target.pendingLogCount && !target.approvedReadPages
+    ? '독서일지 검토 대기'
+    : '참가자 서평 알림 없음';
 }
 
-/**
- * 승인 누적 쪽수에서 미인정 거리에 해당하는 쪽수를 빼서 이미 인정된 분량을 구합니다.
- * 값이 서로 맞지 않으면(5m 단위가 아니거나 승인 누적보다 크면) 추정하지 않고 null을 돌려줍니다.
- */
-function getCreditBreakdown(target: AdminReviewTarget) {
-  const creditPages = target.distanceToCreditMeter / METERS_PER_PAGE;
-
-  if (!Number.isInteger(creditPages) || creditPages < 0 || creditPages > target.approvedReadPages) {
-    return null;
-  }
-
-  return {
-    approvedPages: target.approvedReadPages,
-    alreadyCreditedPages: target.approvedReadPages - creditPages,
-    creditPages,
-  };
+function uncreditedPages(target: AdminReviewTarget) {
+  const pages = target.distanceToCreditMeter / METERS_PER_PAGE;
+  return Number.isInteger(pages) && pages >= 0 && pages <= target.approvedReadPages ? pages : null;
 }
 
 function AdminReviews({
@@ -142,10 +120,6 @@ function AdminReviews({
   const listScroll = useRef<number | null>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
   const [evidence, setEvidence] = useState(EMPTY_EVIDENCE);
-  const [checkedItems, setCheckedItems] = useState<{ targetId: number | null; keys: string[] }>({
-    targetId: null,
-    keys: [],
-  });
   const panelRef = useRef<HTMLDivElement>(null);
   const excelPreview = useRef<ReviewPreview>(null);
 
@@ -269,30 +243,33 @@ function AdminReviews({
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [hasDraft]);
-  const activeChecks =
-    activeTarget && checkedItems.targetId === activeTarget.participantBookId
-      ? checkedItems.keys
-      : [];
-  const breakdown = activeTarget ? getCreditBreakdown(activeTarget) : null;
-  const allChecked = REVIEW_CHECK_ITEMS.every((item) => activeChecks.includes(item.key));
+  const pagesToAdd = activeTarget ? uncreditedPages(activeTarget) : null;
   const canVerify =
     !!activeTarget &&
     !activeTarget.reviewVerified &&
     !eventLocked &&
-    !!breakdown?.creditPages &&
-    allChecked &&
+    pagesToAdd !== null &&
+    canVerifyReview(activeTarget.approvedReadPages, pagesToAdd, activeTarget.pendingLogCount) &&
     !!draft.time &&
     !!draft.content.trim() &&
     (!draft.replacesId || !!draft.note.trim()) &&
     verifyingId === null &&
     !importBusy;
 
-  const setWorkspace = (next: 'excel' | 'manual') => {
+  const workspaceParams = (next: 'excel' | 'manual') => {
     const nextParams = new URLSearchParams(params);
     nextParams.delete('participantBookId');
+    nextParams.delete('reviewRow');
     if (next === 'manual') nextParams.set('tab', 'manual');
     else nextParams.delete('tab');
-    setParams(nextParams, { replace: true });
+    return nextParams;
+  };
+
+  const targetHref = (bookId: number) => {
+    const next = workspaceParams('manual');
+    next.set('participantBookId', String(bookId));
+    if (eventId) next.set('eventId', String(eventId));
+    return '/admin/reviews?' + next;
   };
 
   /** 목록 조건 변경: 빠르게 이어지는 입력이 서로 덮어쓰지 않도록 최신 주소 파라미터를 기준으로 계산합니다. */
@@ -344,24 +321,12 @@ function AdminReviews({
     setParams(next, { replace: true });
   };
 
-  const toggleCheck = (targetId: number, key: string, checked: boolean) => {
-    setCheckedItems((current) => {
-      const keys = current.targetId === targetId ? current.keys : [];
-
-      return {
-        targetId,
-        keys: checked ? [...new Set([...keys, key])] : keys.filter((item) => item !== key),
-      };
-    });
-  };
-
   /**
    * 서평 확인 대기 목록을 다시 불러옵니다. studentNo를 주면 엑셀 대조 결과에서도 그 참가자의 행만
    * 다시 불러옵니다 (개별 확인이나 인정 취소가 같은 참가자의 대조 상태를 바꿀 수 있습니다).
    */
   const refreshReviews = async (studentNo?: string) => {
     if (eventId === null) return null;
-    setCheckedItems({ targetId: null, keys: [] });
     const [queue, excel] = await Promise.allSettled([
       getAdminReviewTargets(eventId),
       studentNo ? excelPreview.current?.reload(studentNo) : Promise.resolve(),
@@ -394,7 +359,7 @@ function AdminReviews({
    * 돌아갑니다. 실패하면 현재 대상과 입력한 원문을 그대로 둡니다.
    */
   const verify = async (target: AdminReviewTarget) => {
-    if (!canVerify || !breakdown || eventId === null || manualBusy.current) {
+    if (!canVerify || pagesToAdd === null || eventId === null || manualBusy.current) {
       return;
     }
     manualBusy.current = true;
@@ -411,14 +376,18 @@ function AdminReviews({
         sourceUpdatedAt: draft.time,
         sourceContent: draft.content.trim(),
         expectedApprovedPages: target.approvedReadPages,
-        expectedUncreditedPages: breakdown.creditPages,
-        evidenceChecked: allChecked,
+        expectedUncreditedPages: pagesToAdd,
+        expectedPendingLogCount: target.pendingLogCount,
+        expectedPendingReadPages: target.pendingReadPages,
         ...(draft.replacesId
           ? { replacesEvidenceId: draft.replacesId, note: draft.note.trim() }
           : {}),
       });
       const creditedDistance = target.distanceToCreditMeter - updated.distanceToCreditMeter;
-      done = `${target.userName} 님의 “${target.bookTitle}”에 ${(creditedDistance / METERS_PER_PAGE).toLocaleString('ko-KR')}쪽(${creditedDistance.toLocaleString('ko-KR')}m)을 반영했습니다.`;
+      done =
+        creditedDistance === 0
+          ? `${target.userName} 님의 “${target.bookTitle}” 서평을 먼저 확인했습니다. 일지 승인 시 거리가 반영됩니다.`
+          : `${target.userName} 님의 “${target.bookTitle}”에 ${(creditedDistance / METERS_PER_PAGE).toLocaleString('ko-KR')}쪽(${creditedDistance.toLocaleString('ko-KR')}m)을 반영했습니다.`;
       setEvidence(EMPTY_EVIDENCE);
       // 서버가 확인한 결과는 재조회 성공 여부와 관계없이 목록에 바로 반영합니다.
       setTargets((current) => replaceReviewTarget(current, updated));
@@ -519,52 +488,24 @@ function AdminReviews({
               <span className="admin-reviews__no-link">서평 링크 없음</span>
             )}
           </div>
-          <p className="admin-reviews__source-note">
-            서평 원문은 도서관 사이트에서 직접 확인합니다. 이 화면은 서평 내용을 자동으로 검증하지
-            않습니다.
-          </p>
 
           <ApprovedBookLogs
             key={activeTarget.participantBookId}
             bookId={activeTarget.participantBookId}
+            approvedPages={activeTarget.approvedReadPages}
+            counts={activeTarget}
+            verified={activeTarget.reviewVerified}
+            distanceToAdd={
+              activeTarget.reviewVerified || pagesToAdd === null
+                ? undefined
+                : activeTarget.distanceToCreditMeter
+            }
           />
-          {breakdown ? (
-            <div className="admin-reviews__equation" aria-label="누적 미인정 쪽수 계산">
-              <div>
-                <span>승인 누적</span>
-                <strong>{breakdown.approvedPages.toLocaleString('ko-KR')}쪽</strong>
-              </div>
-              <b aria-hidden="true">−</b>
-              <div>
-                <span>이미 인정</span>
-                <strong>{breakdown.alreadyCreditedPages.toLocaleString('ko-KR')}쪽</strong>
-              </div>
-              <b aria-hidden="true">=</b>
-              <div className="is-result">
-                <span>미인정</span>
-                <strong>{breakdown.creditPages.toLocaleString('ko-KR')}쪽</strong>
-              </div>
-            </div>
-          ) : (
+          {pagesToAdd === null && (
             <p className="admin-reviews__warning">
-              승인 누적 {activeTarget.approvedReadPages.toLocaleString('ko-KR')}쪽과 반영 거리가 1쪽
-              = {METERS_PER_PAGE}m 기준으로 맞지 않아 이미 인정된 분량을 계산하지 않았습니다. 반영
-              전에 참가자 기록을 확인해 주세요.
+              승인 쪽수와 반영할 거리가 일치하지 않습니다. 참가자 기록을 확인해 주세요.
             </p>
           )}
-
-          <div className="admin-reviews__distance">
-            <div>
-              <span>남은 미인정 거리</span>
-              <strong>{activeTarget.distanceToCreditMeter.toLocaleString('ko-KR')}m</strong>
-            </div>
-            {breakdown && (
-              <p>
-                계산식 {breakdown.creditPages.toLocaleString('ko-KR')}쪽 × {METERS_PER_PAGE}m
-                <br />이 책의 승인된 독서일지를 모두 인정합니다. 이후 일지 승인분도 자동 반영됩니다.
-              </p>
-            )}
-          </div>
 
           {activeTarget.reviewVerified ? (
             <p className="admin-reviews__verified">
@@ -573,7 +514,7 @@ function AdminReviews({
                 ` · ${formatKoDateTime24(activeTarget.reviewVerifiedAt)}`}
             </p>
           ) : (
-            <section className="admin-reviews__checks" aria-labelledby="reviewChecksTitle">
+            <section className="admin-reviews__checks" aria-label="도서관 서평 입력">
               <label className="admin-reviews__evidence">
                 도서관 서평 원문 작성·최종 수정 시각 (한국시간)
                 <input
@@ -592,8 +533,9 @@ function AdminReviews({
                 />
               </label>
               <label className="admin-reviews__evidence">
-                도서관 서평 원문
+                도서관 서평 원문 (필수)
                 <textarea
+                  placeholder="참가자가 도서관에 작성한 서평 본문을 붙여 넣어 주세요."
                   value={draft.content}
                   rows={3}
                   maxLength={32000}
@@ -610,7 +552,7 @@ function AdminReviews({
               </label>
               {draft.replacesId && (
                 <label className="admin-reviews__evidence">
-                  원문 재인정 사유
+                  취소한 서평을 다시 인정하는 사유 (필수)
                   <input
                     maxLength={1000}
                     value={draft.note}
@@ -618,29 +560,6 @@ function AdminReviews({
                   />
                 </label>
               )}
-              <h3 id="reviewChecksTitle">확인 체크 항목</h3>
-              <ul className="admin-checklist">
-                {REVIEW_CHECK_ITEMS.map((item) => (
-                  <li key={item.key}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={activeChecks.includes(item.key)}
-                        disabled={verifyingId !== null || eventLocked}
-                        onChange={(event) =>
-                          toggleCheck(
-                            activeTarget.participantBookId,
-                            item.key,
-                            event.target.checked,
-                          )
-                        }
-                      />
-                      <strong>{item.label}</strong>
-                      <small>{item.description}</small>
-                    </label>
-                  </li>
-                ))}
-              </ul>
             </section>
           )}
 
@@ -673,7 +592,7 @@ function AdminReviews({
             <p className="admin-detail-panel__actions-hint">
               {eventLocked
                 ? '결과가 확정된 회차입니다.'
-                : '원문 시각과 본문을 입력하고 두 항목을 확인해 주세요.'}
+                : '도서관 서평의 작성·수정 시각과 본문을 입력해 주세요.'}
             </p>
             {search.filter === 'pending' && !eventLocked && (
               <label className="review-detail__auto">
@@ -700,7 +619,12 @@ function AdminReviews({
               aria-busy={isVerifying}
               onClick={() => void verify(activeTarget)}
             >
-              {isVerifying ? '반영 중…' : '이 책의 서평 승인'}
+              {isVerifying
+                ? '처리 중…'
+                : activeTarget.distanceToCreditMeter === 0 &&
+                    (activeTarget.pendingLogCount ?? 0) > 0
+                  ? '서평 먼저 승인'
+                  : '이 책의 서평 승인'}
             </button>
           </footer>
         )}
@@ -713,7 +637,7 @@ function AdminReviews({
       <header className="admin-page__header admin-reviews__header">
         <div>
           <h1>서평 확인</h1>
-          <p>솔라스 서평 자료와 승인된 독서일지를 대조해 인정 거리를 반영합니다.</p>
+          <p>솔라스 서평과 제출된 독서일지를 대조합니다. 승인된 일지의 쪽수가 거리에 반영됩니다.</p>
         </div>
         <label>
           <span>관리 행사</span>
@@ -727,7 +651,7 @@ function AdminReviews({
             {!eventId && <option value="">행사를 선택해 주세요</option>}
             {events.map((event) => (
               <option key={event.eventId} value={event.eventId}>
-                {event.roundNo}회 · {event.title}
+                {event.title}
               </option>
             ))}
           </select>
@@ -739,31 +663,31 @@ function AdminReviews({
         role="tablist"
         aria-label="서평 확인 방식"
       >
-        <button
-          type="button"
+        <AdminActionLink
+          href={'?' + workspaceParams('excel')}
           role="tab"
           id="reviewWorkspaceExcel"
           aria-selected={workspace === 'excel'}
           aria-controls="reviewWorkspaceExcelPanel"
           className={`admin-page-tabs__link${workspace === 'excel' ? ' admin-page-tabs__link--active' : ''}`}
           disabled={importBusy || verifyingId !== null}
-          onClick={() => setWorkspace('excel')}
+          onActivate={() => canLeave() && setParams(workspaceParams('excel'))}
         >
           엑셀 대조
-        </button>
-        <button
-          type="button"
+        </AdminActionLink>
+        <AdminActionLink
+          href={'?' + workspaceParams('manual')}
           role="tab"
           id="reviewWorkspaceManual"
           aria-selected={workspace === 'manual'}
           aria-controls="reviewWorkspaceManualPanel"
           className={`admin-page-tabs__link${workspace === 'manual' ? ' admin-page-tabs__link--active' : ''}`}
           disabled={importBusy || verifyingId !== null}
-          onClick={() => setWorkspace('manual')}
+          onActivate={() => canLeave() && setParams(workspaceParams('manual'))}
         >
           개별 확인
           {pendingCount > 0 && <b className="admin-reviews__tab-count">{pendingCount}</b>}
-        </button>
+        </AdminActionLink>
       </div>
       {error && (
         <p className="admin-reviews__error" role="alert">
@@ -782,6 +706,7 @@ function AdminReviews({
             key={eventId}
             eventId={eventId}
             readOnly={eventLocked}
+            reviewTargets={targets}
             onBusyChange={setImportBusy}
             onVerified={async () => {
               await refreshReviews();
@@ -832,12 +757,24 @@ function AdminReviews({
               onRefresh={() => void retryQueue()}
               onPage={(page) => setList(() => ({ page }))}
               onPageSize={(size) => setList(() => ({ pageSize: size, page: 0 }))}
+              targetHref={targetHref}
               onOpen={(target) => openTarget(target.participantBookId)}
             />
           ) : (
             <div className="review-detail">
               <DetailNavBar
                 noun="서평"
+                links={{
+                  back: '?' + workspaceParams('manual'),
+                  previous:
+                    activeIndex > 0
+                      ? targetHref(visibleTargets[activeIndex - 1].participantBookId)
+                      : undefined,
+                  next:
+                    activeIndex >= 0 && activeIndex < visibleTargets.length - 1
+                      ? targetHref(visibleTargets[activeIndex + 1].participantBookId)
+                      : undefined,
+                }}
                 position={
                   activeIndex >= 0 ? { index: activeIndex, total: visibleTargets.length } : null
                 }

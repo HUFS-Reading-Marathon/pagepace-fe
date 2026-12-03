@@ -90,20 +90,29 @@ describe('사용자 도서 문의(도서 확인 요청) 상태', () => {
     expect(pageBookInquiries(rows, '9788954677158', 0).total).toBe(23);
   });
 
-  it('입력값은 서버 규칙(도서명, 쪽수 1~400, 사유 필수)으로 검사한다', () => {
+  it('도서명·저자·출판사는 필수이고 도서관 상세 주소는 선택 사항이다', () => {
     const form = {
       title: '긴긴밤',
-      readPages: '35',
-      reason: 'NOT_HELD' as const,
-      isbn: '',
+      author: '루리',
+      publisher: '문학동네',
+      detailUrl: '',
       note: '',
     };
+    expect(bookInquiryErrors({ ...form, author: ' ', publisher: '' })).toMatchObject({
+      author: expect.any(String),
+      publisher: expect.any(String),
+    });
     expect(bookInquiryErrors(form)).toEqual({});
+    expect(bookInquiryErrors({ ...form, title: ' ' })).toHaveProperty('title');
     expect(
-      Object.keys(bookInquiryErrors({ ...form, title: ' ', readPages: '', reason: '' })),
-    ).toEqual(['title', 'readPages', 'reason']);
-    expect(bookInquiryErrors({ ...form, readPages: '401' }).readPages).toBeDefined();
-    expect(bookInquiryErrors({ ...form, readPages: '2.5' }).readPages).toBeDefined();
+      bookInquiryErrors({ ...form, detailUrl: 'https://somewhere.example/book' }),
+    ).toHaveProperty('detailUrl');
+    expect(
+      bookInquiryErrors({
+        ...form,
+        detailUrl: 'https://lib.hufs.ac.kr/global/search/i-discovery/123',
+      }),
+    ).toEqual({});
   });
 
   it('이전 /book-requests 주소의 책 제목·ISBN을 작성 화면에 넘기고, 없으면 도서 문의 목록을 연다', () => {
@@ -117,6 +126,9 @@ describe('사용자 도서 문의(도서 확인 요청) 상태', () => {
     expect(readBookInquiryPrefill(new URLSearchParams('title=%20긴긴밤%20'))).toEqual({
       title: '긴긴밤',
       isbn: '',
+      author: '',
+      publisher: '',
+      detailUrl: '',
     });
   });
 });
@@ -161,6 +173,33 @@ describe('목데이터 사용자 도서 문의 API(서버 정책과 같게)', ()
       token: await login(other.studentNo),
     });
     expect(theirs.payload.data).toEqual([]);
+  });
+
+  it('쪽수나 날짜 없이 도서 문의를 보내고 관리자는 출판사로 조회한다', async () => {
+    const db = createMockDb();
+    const application = db.applications.find((a) => a.status === 'APPROVED')!;
+    const member = db.users.find((u) => u.userId === application.userId)!;
+    const token = await login(member.studentNo);
+    const book = {
+      title: '시연 도서',
+      author: '가상 저자',
+      publisher: '가상 출판',
+      detailUrl: null,
+    };
+    const posted = await call('/api/me/inquiries', {
+      token,
+      method: 'POST',
+      body: JSON.stringify({ title: book.title, content: '확인 요청', publicEntry: true, book }),
+    });
+    expect(posted.payload.data).toMatchObject({ publicEntry: false, book });
+    const mine = await call('/api/me/inquiries?booksOnly=true', { token });
+    expect(mine.payload.data.items).toHaveLength(1);
+    const staff = await login(db.users.find((u) => u.role === 'ADMIN')!.studentNo);
+    const found = await call(
+      '/api/admin/inquiries?booksOnly=true&q=' + encodeURIComponent('가상 출판'),
+      { token: staff },
+    );
+    expect(found.payload.data.items[0]).toMatchObject({ book, authorName: member.name });
   });
 
   it('도서 문의는 일반 공개 문의 목록에 섞이지 않는다', async () => {

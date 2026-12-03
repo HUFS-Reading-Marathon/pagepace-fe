@@ -6,6 +6,8 @@ export type AdminReadingLogStatus = ReadingLogStatus;
 export type AdminReadingLogBookResponse = {
   readingLogBookId: number;
   libraryBookId?: number | null;
+  participantBookId?: number | null;
+  reviewVerified?: boolean;
   bookTitle: string;
   author: string | null;
   publisher: string | null;

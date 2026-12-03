@@ -81,6 +81,7 @@
   white-space: nowrap;
 }
 .roster-btn {
+  text-decoration: none;
   min-height: 33px;
   padding: 5px 12px;
   border: 1px solid var(--line);
@@ -395,6 +396,7 @@ th[aria-sort='descending'] .sort-mark::after {
   color: #46596c;
 }
 .roster-table .roster-name {
+  text-decoration: none;
   display: block;
   max-width: 100%;
   padding: 0;
@@ -404,7 +406,7 @@ th[aria-sort='descending'] .sort-mark::after {
   color: #193f65;
   font-weight: 600;
 }
-.roster-table .roster-name:disabled {
+.roster-table .roster-name[aria-disabled] {
   color: #314357;
   opacity: 1;
 }

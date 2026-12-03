@@ -1,3 +1,4 @@
+import AdminActionLink from '../table/AdminActionLink';
 import ContentSkeleton from '../../layout/ContentSkeleton';
 import ColumnResizeHandle from '../table/ColumnResizeHandle';
 import SortHeaderButton from '../table/SortHeaderButton';
@@ -18,6 +19,7 @@ type Props = {
   rows: NumberedRow[];
   selected: number | null;
   onSelect: (id: number | null) => void;
+  detailHref: (row: NumberedRow) => string;
   onOpen: (row: NumberedRow) => void;
   sort: RosterSort;
   onSort: (column: RosterSort['column']) => void;
@@ -30,6 +32,7 @@ export default function ParticipantTable({
   rows,
   selected,
   onSelect,
+  detailHref,
   onOpen,
   sort,
   onSort,
@@ -107,7 +110,11 @@ export default function ParticipantTable({
                   data-selected={checked || undefined}
                   data-locked={locked || undefined}
                   onClick={(e) => {
-                    if (!locked && !(e.target as Element).closest('button,input,label')) toggle();
+                    if (
+                      !locked &&
+                      !(e.target as Element).closest('a,button,input,label,[aria-disabled]')
+                    )
+                      toggle();
                   }}
                 >
                   <td className="roster-check">
@@ -130,15 +137,15 @@ export default function ParticipantTable({
                         aria-label={visible !== value && key !== 'name' ? value : undefined}
                       >
                         {key === 'name' ? (
-                          <button
+                          <AdminActionLink
+                            href={detailHref(row)}
                             className="roster-name"
                             aria-label={visible !== value ? value : undefined}
-                            type="button"
-                            onClick={() => onOpen(row)}
+                            onActivate={() => onOpen(row)}
                             disabled={locked}
                           >
                             {visible}
-                          </button>
+                          </AdminActionLink>
                         ) : (
                           <span data-status={key === 'status' ? rosterStatus(row) : undefined}>
                             {visible || '—'}

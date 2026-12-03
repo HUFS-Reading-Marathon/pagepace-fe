@@ -1279,51 +1279,6 @@
   font-size: 13px;
 }
 
-/* ───────────── 인정 계산 (엑셀 대조·개별 확인 공통) ───────────── */
-.admin-reviews__equation {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-}
-
-.admin-reviews__equation div {
-  display: grid;
-  padding: 10px 8px;
-  gap: 2px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--blue-10);
-  text-align: center;
-}
-
-.admin-reviews__equation div.is-result {
-  border-color: rgba(61, 121, 105, 0.25);
-  background: rgba(61, 121, 105, 0.08);
-}
-
-.admin-reviews__equation span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.admin-reviews__equation strong {
-  color: var(--ink);
-  font-size: 17px;
-  font-weight: var(--admin-fw-bold);
-  font-variant-numeric: tabular-nums;
-}
-
-.admin-reviews__equation .is-result strong {
-  color: var(--green);
-}
-
-.admin-reviews__equation b {
-  color: var(--muted);
-  font-size: 17px;
-  font-weight: var(--admin-fw-medium);
-}
-
 .admin-reviews__distance {
   display: flex;
   margin-top: 10px;
@@ -1357,8 +1312,6 @@
   line-height: 1.25;
 }
 
-/* 개별 확인 패널에서는 승인 일지 목록 다음에 계산식이 이어집니다. */
-.admin-reviews__logs + .admin-reviews__equation,
 .admin-reviews__logs + .admin-reviews__warning {
   margin-top: 16px;
 }
@@ -1392,6 +1345,7 @@
 
 .admin-reviews__logs-list a {
   display: flex;
+  column-gap: 12px;
   padding: 6px 12px;
   justify-content: space-between;
   color: var(--body);
@@ -1402,6 +1356,11 @@
 .admin-reviews__logs-list a:hover {
   background: var(--blue-10);
   color: var(--navy-strong);
+}
+
+.admin-reviews__log-status {
+  margin-left: auto;
+  color: var(--muted);
 }
 
 .admin-reviews__logs-list strong {
@@ -1746,18 +1705,6 @@
 
   .admin-reviews__book {
     flex-direction: column;
-  }
-
-  .admin-reviews__equation {
-    gap: 4px;
-  }
-
-  .admin-reviews__equation div {
-    padding: 10px 4px;
-  }
-
-  .admin-reviews__equation strong {
-    font-size: 15px;
   }
 
   .admin-reviews__revoke {

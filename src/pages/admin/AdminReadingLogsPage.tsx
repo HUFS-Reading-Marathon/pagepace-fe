@@ -20,12 +20,16 @@ import { resolveAdminQueueEvent } from '../../utils/adminEvent';
 import ReadingLogQueueList from '../../components/admin/readingLogs/ReadingLogQueueList';
 import { clampPage } from '../../components/admin/table/pagination';
 import {
+  prepareLogQueue,
+  uniqueGroupLogs,
+  type BookLogGroup,
+} from '../../components/admin/readingLogs/bookLogGroups';
+import {
   DEFAULT_LOG_SORT,
   INITIAL_LOG_SEARCH,
   hasLogFilters,
   logCourseOptions,
   nextPendingLog,
-  visibleLogs,
   type LogSearch,
   type LogSort,
 } from '../../components/admin/readingLogs/readingLogTable';
@@ -159,10 +163,26 @@ function ReadingQueue({
     };
   }, [event.eventId, filter, listKey, linking]);
 
-  const rows = useMemo(() => visibleLogs(logs, search), [logs, search]);
+  const queue = useMemo(
+    () => prepareLogQueue(sameFilter ? logs : [], search, list.review),
+    [logs, sameFilter, search, list.review],
+  );
+  const grouped = list.view !== 'logs';
+  const rows = grouped ? queue.groupLogs : queue.logs;
   const courseOptions = useMemo(() => logCourseOptions(logs), [logs]);
-  const currentPage = clampPage(list.page, rows.length, pageSize);
-  const pageRows = rows.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  const currentPage = clampPage(list.page, grouped ? queue.groups.length : rows.length, pageSize);
+  const pageGroups = queue.groups.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  const pageRows = grouped
+    ? uniqueGroupLogs(pageGroups)
+    : rows.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  function pageFor(id: number, sourceRows = rows, sourceGroups: BookLogGroup[] = queue.groups) {
+    if (grouped && sourceGroups === queue.groups && pageRows.some((log) => log.readingLogId === id))
+      return currentPage;
+    const index = grouped
+      ? sourceGroups.findIndex((group) => group.logs.some(({ log }) => log.readingLogId === id))
+      : sourceRows.findIndex((row) => row.readingLogId === id);
+    return index < 0 ? currentPage : Math.floor(index / pageSize);
+  }
 
   const listed = logId && sameFilter ? logs.find((log) => log.readingLogId === logId) : undefined;
   const needDetail =
@@ -230,7 +250,11 @@ function ReadingQueue({
     wasDetail.current = false;
     window.scrollTo(0, listScroll.current ?? 0);
     listScroll.current = null;
-    const row = recent === null ? null : document.getElementById('log-review-row-' + recent);
+    const row =
+      recent === null
+        ? null
+        : (document.getElementById('log-review-row-' + recent) ??
+          document.querySelector<HTMLElement>(`[data-log-link='${recent}']`));
     (row ?? document.getElementById('log-review-count'))?.focus({ preventScroll: true });
   }, [logId, loading, recent]);
 
@@ -289,9 +313,8 @@ function ReadingQueue({
   }
 
   /** 상세 화면 열기. 목록에서 들어오면 기록을 쌓고, 상세 안에서의 이동은 기록을 바꿔 뒤로 가기가 목록으로 가게 합니다. */
-  function openLog(id: number, fromDetail = false, sourceRows = rows) {
-    const position = sourceRows.findIndex((row) => row.readingLogId === id);
-    const page = position >= 0 ? Math.floor(position / pageSize) : list.page;
+  function openLog(id: number, fromDetail = false, sourceRows = rows, sourceGroups = queue.groups) {
+    const page = pageFor(id, sourceRows, sourceGroups);
     if (!fromDetail) listScroll.current = window.scrollY;
     clearChecks();
     setFeedback('');
@@ -378,15 +401,16 @@ function ReadingQueue({
       prefetched.current = filter + ':' + tick;
       setReloadTick(tick);
       setLoaded({ key: filter + ':' + tick, status: filter, logs: fresh, error: '' });
-      const nextRows = visibleLogs(fresh, search);
+      const nextQueue = prepareLogQueue(fresh, search, list.review);
+      const nextRows = grouped ? nextQueue.groupLogs : nextQueue.logs;
       const nextId = nextPendingLog(before, log.readingLogId, nextRows);
       if (nextId !== null) {
-        openLog(nextId, true, nextRows);
+        openLog(nextId, true, nextRows, nextQueue.groups);
         setDetailFeedback({ logId: nextId, tone: 'success', text: `${done} 다음 일지입니다.` });
       } else {
         backToList();
         setFeedback(
-          `${done} ${hasLogFilters(search) ? '현재 조건에 남은' : '남은'} 검토 대기 일지가 없습니다.`,
+          `${done} ${hasLogFilters(search) || list.review ? '현재 조건에 남은' : '남은'} 검토 대기 일지가 없습니다.`,
         );
       }
       return true;
@@ -453,9 +477,22 @@ function ReadingQueue({
     }
   }
 
+  function logHref(id?: number, page = currentPage) {
+    const next =
+      id === undefined ? logListParams(params) : logDetailParams(params, { ...list, page }, id);
+    next.set('eventId', String(event.eventId));
+    return `?${next}`;
+  }
   if (logId !== null) {
+    const adjacentHref = (position: number) =>
+      rows[position] && logHref(rows[position].readingLogId, pageFor(rows[position].readingLogId));
     return (
       <ReadingLogDetailView
+        links={{
+          back: logHref(),
+          previous: index > 0 ? adjacentHref(index - 1) : undefined,
+          next: index >= 0 ? adjacentHref(index + 1) : undefined,
+        }}
         log={current}
         position={index >= 0 ? { index, total: rows.length } : null}
         loading={!current && !detailError}
@@ -525,6 +562,24 @@ function ReadingQueue({
         </details>
       )}
       <ReadingLogQueueList
+        key={list.view || 'books'}
+        grouping={{
+          grouped,
+          groups: pageGroups,
+          total: queue.groups.length,
+          counts: queue.counts,
+          review: list.review,
+          onReview: (review) => setList(() => ({ review, page: 0 })),
+          onView: (byBook) =>
+            setList((current) => ({
+              view: byBook ? undefined : 'logs',
+              page: 0,
+              search:
+                byBook && ['status', 'author'].includes(current.search.sort.column)
+                  ? { ...current.search, sort: DEFAULT_LOG_SORT }
+                  : current.search,
+            })),
+        }}
         rows={pageRows}
         total={rows.length}
         page={currentPage}
@@ -548,9 +603,15 @@ function ReadingQueue({
         onCourse={(course) => updateSearch({ course })}
         onSort={sortBy}
         onReset={() =>
-          setList(() => ({ status: 'SUBMITTED', search: INITIAL_LOG_SEARCH, page: 0 }))
+          setList(() => ({
+            status: 'SUBMITTED',
+            search: INITIAL_LOG_SEARCH,
+            review: undefined,
+            page: 0,
+          }))
         }
         onPage={(page) => setList(() => ({ page }))}
+        detailHref={logHref}
         onOpen={(id) => openLog(id)}
         onRetry={reload}
         onRefresh={() => {
