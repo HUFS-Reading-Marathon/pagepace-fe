@@ -127,7 +127,7 @@ export type MockDb = {
   importBatches: MockImportBatch[];
   bookRequests: BookRequest[];
   notices: Notice[];
-  inquiries: Inquiry[];
+  inquiries: (Inquiry & { authorId?: number })[];
 };
 
 /* 고정 시드 난수(mulberry32): 같은 시드면 항상 같은 순서의 값을 냅니다. */
@@ -737,10 +737,37 @@ export function activeEvidence(book: MockParticipantBook) {
 
 /** 서평이 확인된 책은 이후 승인 분량도 함께 인정합니다(확인 후 승인분 자동 반영). */
 export function bookCredit(db: MockDb, book: MockParticipantBook) {
-  const approvedPages = approvedPagesFor(db, book.participationId, book.libraryBookId);
+  let approvedPages = 0,
+    approvedLogCount = 0,
+    pendingLogCount = 0,
+    pendingReadPages = 0;
+  for (const log of db.logs) {
+    if (log.participationId !== book.participationId || log.status === 'REJECTED') continue;
+    const pages = log.books.reduce(
+      (sum, line) =>
+        sum + (line.libraryBookId === book.libraryBookId ? line.submittedReadPages : 0),
+      0,
+    );
+    if (pages <= 0) continue;
+    if (log.status === 'APPROVED') {
+      approvedPages += pages;
+      approvedLogCount++;
+    } else if (log.status === 'SUBMITTED') {
+      pendingReadPages += pages;
+      pendingLogCount++;
+    }
+  }
   const evidence = activeEvidence(book);
   const creditedPages = evidence ? approvedPages : 0;
-  return { approvedPages, creditedPages, uncreditedPages: approvedPages - creditedPages, evidence };
+  return {
+    approvedPages,
+    approvedLogCount,
+    pendingLogCount,
+    pendingReadPages,
+    creditedPages,
+    uncreditedPages: approvedPages - creditedPages,
+    evidence,
+  };
 }
 
 export function participationTotals(db: MockDb, participation: MockParticipation) {
@@ -825,23 +852,23 @@ function createImportBatch(db: MockDb, random: () => number): MockImportBatch {
     };
   };
 
-  pending.slice(0, 8).forEach((book) => rows.push(row('MATCHED', book)));
-  pending.slice(8, 10).forEach((book) =>
+  pending.slice(0, 8).forEach((book, index) => {
+    const title = db.library.find((item) => item.libraryBookId === book.libraryBookId)?.title;
+    rows.push(row('MATCHED', book, index === 0 ? { bookTitle: `${title} : 장편소설` } : {}));
+  });
+  pending.slice(8, 11).forEach((book) => {
+    const sameParticipant = pending.filter((item) => item.participationId === book.participationId);
     rows.push(
       row('NEEDS_REVIEW', book, {
-        warnings: ['엑셀의 도서명이 독서일지의 도서명과 다릅니다.'],
-        bookTitle: '데미안 (개정판)',
-      }),
-    ),
-  );
-  if (pending.length > 11) {
-    rows.push(
-      row('NEEDS_REVIEW', pending[10], {
-        warnings: ['같은 회원의 같은 제목 도서가 두 권 있어 하나를 골라야 합니다.'],
-        candidateBookIds: [pending[10].participantBookId, pending[11].participantBookId],
+        libraryBookId: 990_000 + book.participantBookId,
+        bookTitle: '도서관에 다른 제목으로 등록된 판본',
+        warnings: [
+          '도서관 자료번호가 다릅니다. 서평과 같은 책을 이 참가자가 제출한 일지에서 선택해 주세요.',
+        ],
+        candidateBookIds: sameParticipant.map((item) => item.participantBookId),
       }),
     );
-  }
+  });
   verified.slice(0, 4).forEach((book) => {
     const credit = bookCredit(db, book);
     rows.push(
@@ -861,7 +888,17 @@ function createImportBatch(db: MockDb, random: () => number): MockImportBatch {
   verified
     .slice(4, 6)
     .forEach((book) => rows.push(row('BOOK_VERIFIED', book, { candidateBookIds: [] })));
-  const noCredit = books.filter((book) => bookCredit(db, book).approvedPages === 0).slice(0, 2);
+  const pendingOnly = books.find((book) => {
+    const credit = bookCredit(db, book);
+    return credit.approvedPages === 0 && credit.pendingLogCount > 0 && !credit.evidence;
+  });
+  if (pendingOnly) rows.push(row('MATCHED', pendingOnly));
+  const noCredit = books
+    .filter((book) => {
+      const credit = bookCredit(db, book);
+      return credit.approvedPages === 0 && credit.pendingLogCount === 0;
+    })
+    .slice(0, 2);
   noCredit.forEach((book) =>
     rows.push(
       row('NO_CREDIT', book, {
@@ -1131,7 +1168,7 @@ function createNotices(): Notice[] {
 
 /* ---------- 문의·FAQ ---------- */
 
-function createInquiries(db: MockDb): Inquiry[] {
+function createInquiries(db: MockDb): MockDb['inquiries'] {
   const askers = db.users.filter((user) => user.role === 'USER').slice(0, 18);
   const questions = [
     '독서일지 쪽수를 잘못 입력했어요',
@@ -1141,7 +1178,7 @@ function createInquiries(db: MockDb): Inquiry[] {
     '전자책도 인정되나요?',
     '반려된 독서일지는 다시 제출할 수 있나요? 반려 사유가 이해되지 않아 자세한 설명을 부탁드립니다',
   ];
-  const list: Inquiry[] = askers.map((user, index) => {
+  const list: MockDb['inquiries'] = askers.map((user, index) => {
     const answered = index % 3 !== 0;
     const created = at(addDays('2026-11-23', -index), 9 + (index % 10));
     return {
@@ -1168,6 +1205,7 @@ function createInquiries(db: MockDb): Inquiry[] {
         : null,
       publicEntry: index % 4 !== 1,
       authorName: user.name,
+      authorId: user.userId,
       createdAt: created,
       answeredAt: answered ? at(created.slice(0, 10), 17) : null,
       version: 1,

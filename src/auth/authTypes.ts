@@ -5,6 +5,7 @@ export type LoginRequest = {
 
 export type AccessTokenResponse = {
   accessToken: string;
+  accountId: number;
 };
 
 export type ApiResponse<T> = {

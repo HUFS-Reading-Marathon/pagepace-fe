@@ -1,3 +1,5 @@
+import { METERS_PER_PAGE } from '../../../constants/reading';
+import AdminActionLink from '../table/AdminActionLink';
 import { useEffect, useRef } from 'react';
 import type { ImportedReview } from '../../../api/reviewImportApi';
 import {
@@ -38,6 +40,7 @@ type ReviewImportTableProps = {
   /** 컬럼 제목을 눌러 정렬 (같은 컬럼을 다시 누르면 방향 전환) */
   onSort: (column: ReviewImportSortColumn) => void;
   /** 상세 창 열기 */
+  rowHref?: (rowId: number) => string;
   onSelectRow: (rowId: number) => void;
   onToggleRow: (rowId: number, checked: boolean) => void;
   /** 이 쪽의 반영 가능 행 전체 선택·해제 */
@@ -62,6 +65,11 @@ function CreditCells({ row }: { row: ImportedReview }) {
       <td className="admin-review-table__number">{formatPages(candidate.uncreditedPages)}</td>
       <td className="admin-review-table__number admin-review-table__meters">
         {formatMeters(candidate.distanceToCreditMeter)}
+        {(candidate.pendingReadPages ?? 0) > 0 && (
+          <small>
+            대기 승인 시 {formatMeters((candidate.pendingReadPages ?? 0) * METERS_PER_PAGE)}
+          </small>
+        )}
       </td>
     </>
   );
@@ -114,6 +122,7 @@ function ReviewImportTable({
   emptyMessage,
   sort,
   onSort,
+  rowHref,
   onSelectRow,
   onToggleRow,
   onToggleAll,
@@ -178,7 +187,10 @@ function ReviewImportTable({
               <tr
                 key={row.id}
                 className={isActive ? 'is-active' : undefined}
-                onClick={() => onSelectRow(row.id)}
+                onClick={(e) => {
+                  if (!busy && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)
+                    onSelectRow(row.id);
+                }}
               >
                 {selectable && (
                   <td
@@ -237,15 +249,16 @@ function ReviewImportTable({
                   className="admin-review-table__open"
                   onClick={(event) => event.stopPropagation()}
                 >
-                  <button
-                    type="button"
+                  <AdminActionLink
+                    href={rowHref?.(row.id) ?? `?reviewRow=${row.id}`}
+                    disabled={busy}
                     id={`review-import-row-${row.id}`}
                     className="admin-review-table__open-button"
                     aria-label={`엑셀 ${row.sourceRow}행 ${row.memberName ?? ''} 서평 상세 보기`}
-                    onClick={() => onSelectRow(row.id)}
+                    onActivate={() => onSelectRow(row.id)}
                   >
                     상세 보기
-                  </button>
+                  </AdminActionLink>
                 </td>
               </tr>
             );

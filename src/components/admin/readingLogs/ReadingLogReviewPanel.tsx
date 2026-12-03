@@ -159,6 +159,12 @@ function SubmittedBook({
           <dt>책 전체</dt>
           <dd>{book.totalBookPages.toLocaleString('ko-KR')}쪽</dd>
         </div>
+        {book.reviewVerified !== undefined && (
+          <div>
+            <dt>서평 확인</dt>
+            <dd>{book.reviewVerified ? '확인' : '미확인'}</dd>
+          </div>
+        )}
       </dl>
       {pending && (book.pageExceeded || book.warningMessage) && (
         <p className="log-review__warning">

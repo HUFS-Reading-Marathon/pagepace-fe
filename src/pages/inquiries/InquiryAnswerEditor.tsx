@@ -3,6 +3,8 @@ import { getApiErrorMessage } from '../../api/apiClient';
 import { saveAnswer, type Inquiry } from '../../api/inquiryApi';
 import { formatKoDateTime24 } from '../../utils/date';
 
+import InquiryBookDetails from './InquiryBookDetails';
+
 const LEAVE_WITH_DRAFT =
   '작성 중인 답변이 있습니다. 이동하면 입력한 내용이 사라집니다. 이동할까요?';
 
@@ -16,6 +18,7 @@ type Props = {
  * 관리자 문의 답변 화면: 목록으로 → 문의 제목 → 작성자·등록일·처리 상태 → 문의 본문 → 답변 작성.
  * 답변이 있으면 수정, 없으면 등록합니다. 저장에 실패해도 입력한 답변은 그대로 둡니다.
  */
+
 export default function InquiryAnswerEditor({ item, saved, close }: Props) {
   const id = useId();
   const initial = item.answer ?? '';
@@ -82,6 +85,7 @@ export default function InquiryAnswerEditor({ item, saved, close }: Props) {
           </p>
         </header>
 
+        <InquiryBookDetails book={item.book} />
         <div className="qa-reply__question">{item.content}</div>
 
         <form className="qa-reply__form" onSubmit={submit}>

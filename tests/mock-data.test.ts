@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { ImportedReview } from '../src/api/reviewImportApi';
 import { MOCK_MODE } from '../src/mocks/mockMode';
 import { createMockDb, participationTotals, MOCK_ADMIN_LOGIN } from '../src/mocks/mockDb';
 import { handleMockRequest, resetMockDb } from '../src/mocks/mockHandlers';
@@ -259,6 +260,88 @@ describe('목 API', () => {
         list.filter((other) => other.rank === item.rank).length > 1,
     );
     expect(ties.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('첫 일지가 대기 중인 책은 서평부터 확인하고, 일지를 승인할 때에만 거리를 한 번 더한다', async () => {
+    const token = await login();
+    const db = createMockDb();
+    const batch = db.importBatches[0];
+    const base = `/api/admin/review-imports/${batch.id}`;
+    const { rows }: { rows: ImportedReview[] } = (await call(base + '?eventId=6', { token }))
+      .payload.data;
+    const row = rows.find(
+      (item) =>
+        item.status === 'MATCHED' &&
+        item.candidates.some((c) => c.approvedPages === 0 && (c.pendingLogCount ?? 0) > 0),
+    )!;
+    const book = row.candidates[0];
+    const target = db.participantBooks.find((b) => b.participantBookId === book.participantBookId)!;
+    const log = db.logs.find(
+      (l) =>
+        l.participationId === target.participationId &&
+        l.status === 'SUBMITTED' &&
+        l.books.some((b) => b.libraryBookId === book.libraryBookId),
+    )!;
+    const distance = async () =>
+      (await call('/api/admin/participations?eventId=6', { token })).payload.data.find(
+        (p: { participationId: number }) => p.participationId === target.participationId,
+      ).totalDistanceMeter;
+    const request = {
+      participantBookId: book.participantBookId,
+      expectedApprovedPages: 0,
+      expectedUncreditedPages: 0,
+      expectedPendingLogCount: book.pendingLogCount,
+      expectedPendingReadPages: book.pendingReadPages,
+      note: '',
+    };
+    const verify = (body: object) =>
+      call(`${base}/rows/${row.id}/confirm?eventId=6`, { token, method: 'POST', ...json(body) });
+    const submittedPath = `/api/admin/reading-logs/review-targets/${book.participantBookId}/submitted-logs`;
+    let submitted = (await call(submittedPath, { token })).payload.data;
+    expect(submitted).toHaveLength(book.pendingLogCount!);
+    expect(submitted).toContainEqual(
+      expect.objectContaining({
+        readingLogId: log.readingLogId,
+        status: 'SUBMITTED',
+        readingDate: log.readingDate,
+      }),
+    );
+    const before = await distance();
+    expect((await verify({ ...request, expectedPendingLogCount: 0 })).status).toBe(409);
+    expect((await verify(request)).payload.data).toMatchObject({
+      creditedPages: 0,
+      creditedDistanceMeter: 0,
+    });
+    expect(await distance()).toBe(before);
+    const acknowledge = () =>
+      call(`/api/admin/reading-logs/${log.readingLogId}/approve`, {
+        token,
+        method: 'PATCH',
+        ...json({ expectedUpdatedAt: log.updatedAt }),
+      });
+    expect((await acknowledge()).status).toBe(200);
+    submitted = (await call(submittedPath, { token })).payload.data;
+    expect(submitted).toContainEqual(
+      expect.objectContaining({ readingLogId: log.readingLogId, status: 'APPROVED' }),
+    );
+    const verifiedIds = new Set(
+      db.participantBooks
+        .filter(
+          (b) =>
+            b.participationId === target.participationId &&
+            (b.participantBookId === target.participantBookId ||
+              b.evidence.some((e) => !e.revokedAt)),
+        )
+        .map((b) => b.libraryBookId),
+    );
+    const newlyApproved = log.books.reduce(
+      (sum, b) => sum + (verifiedIds.has(b.libraryBookId) ? b.submittedReadPages : 0),
+      0,
+    );
+    expect(newlyApproved).toBeGreaterThan(0);
+    expect(await distance()).toBe(before + newlyApproved * 5);
+    expect((await acknowledge()).status).toBe(409);
+    expect(await distance()).toBe(before + newlyApproved * 5);
   });
 
   it('독서일지 승인은 목 상태와 집계에 반영되고, 다시 처리하면 충돌을 알린다', async () => {

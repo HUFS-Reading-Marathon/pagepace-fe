@@ -7,6 +7,8 @@ import {
   useState,
   type Ref,
 } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import AdminActionLink from '../table/AdminActionLink';
 import { ApiError, getApiErrorMessage } from '../../../api/apiClient';
 import {
   confirmImportedReview,
@@ -23,6 +25,7 @@ import {
   formatMeters,
   formatPages,
   getDefaultCandidate,
+  sumReviewCredit,
   isBulkConfirmableRow,
   isConfirmableRow,
   matchesReviewImportKeyword,
@@ -31,6 +34,7 @@ import {
 import { clampPage, DEFAULT_PAGE_SIZE } from '../table/pagination';
 import { nextCandidateId } from '../table/queueNavigation';
 import TablePagination from '../table/TablePagination';
+import type { AdminReviewTarget } from '../../../api/adminReadingLogApi';
 import ReviewImportBulkDialog from './ReviewImportBulkDialog';
 import ReviewImportDetailDialog from './ReviewImportDetailDialog';
 import ReviewImportDetailPanel from './ReviewImportDetailPanel';
@@ -107,10 +111,9 @@ const EMPTY_MESSAGES: Record<ReviewImportView, string> = {
 
 const VIEW_DESCRIPTIONS: Record<ReviewImportView, string> = {
   ready: '회원번호·도서 ID·이름이 모두 일치한 서평입니다. 표에서 골라 한 번에 반영할 수 있습니다.',
-  review:
-    '후보 도서는 찾았지만 확인할 사항이 있습니다. 사유를 확인하고 검토 메모를 남긴 뒤 반영합니다.',
+  review: '서평 원문과 작성자를 확인한 뒤 같은 책을 선택해 반영합니다.',
   done: '이 서평이나 같은 책의 다른 서평으로 이미 인정된 행입니다.',
-  blocked: '승인 독서일지와 맞지 않거나 자료에 오류가 있어 반영할 수 없는 행입니다.',
+  blocked: '제출 일지와 맞지 않거나 자료에 오류가 있어 반영할 수 없는 행입니다.',
   excluded: '이 행사 참가자가 아닌 회원의 서평이라 대조에서 제외했습니다.',
 };
 
@@ -167,23 +170,11 @@ function firstViewWithRows(rows: ImportedReview[]): ReviewImportView {
   );
 }
 
-function sumCredit(rows: ImportedReview[]) {
-  return rows.reduce(
-    (sum, row) => {
-      const candidate = getDefaultCandidate(row);
-      return {
-        pages: sum.pages + (candidate?.uncreditedPages ?? 0),
-        meters: sum.meters + (candidate?.distanceToCreditMeter ?? 0),
-      };
-    },
-    { pages: 0, meters: 0 },
-  );
-}
-
 type ReviewImportWorkspaceProps = {
   ref?: Ref<ReviewPreview>;
   eventId: number;
   readOnly: boolean;
+  reviewTargets?: AdminReviewTarget[];
   onBusyChange: (busy: boolean) => void;
   onVerified: () => Promise<void>;
 };
@@ -191,12 +182,13 @@ type ReviewImportWorkspaceProps = {
 /**
  * 솔라스 서평 엑셀 대조 화면.
  * 대조 자료(업로드) → 상태별 결과 표(본문 전체 너비, 페이지 이동) → 상세 창(모달) 순서로,
- * 반영 가능한 서평은 여러 건을 한 번에, 확인이 필요한 서평은 사유와 메모를 남겨 한 건씩 반영합니다.
+ * 반영 가능한 서평은 여러 건을 한 번에, 확인이 필요한 서평은 도서를 선택해 한 건씩 반영합니다.
  */
 function ReviewImportWorkspace({
   ref,
   eventId,
   readOnly,
+  reviewTargets,
   onBusyChange,
   onVerified,
 }: ReviewImportWorkspaceProps) {
@@ -205,10 +197,34 @@ function ReviewImportWorkspace({
   const [historyLoading, setHistoryLoading] = useState(true);
   const [rowsProgress, setRowsProgress] = useState<{ loaded: number; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<ReviewImportView>('ready');
+  const [params, setParams] = useSearchParams();
+  const requestedBatch = Number(params.get('reviewBatch')) || null;
+  const [defaultView, setView] = useState<ReviewImportView>('ready');
+  const view =
+    REVIEW_IMPORT_VIEWS.find((item) => item.key === params.get('reviewView'))?.key ?? defaultView;
   const [keyword, setKeyword] = useState('');
   /** 상세 창에서 보고 있는 행. null이면 상세 창이 닫혀 있습니다. */
-  const [activeRowId, setActiveRowId] = useState<number | null>(null);
+  const activeRowId =
+    params.has('participantBookId') || params.get('tab') === 'manual'
+      ? null
+      : Number(params.get('reviewRow')) || null;
+  const reviewParams = (rowId: number | null, selectedView = view, batchId = loaded?.batch.id) => {
+    const next = new URLSearchParams(params);
+    next.delete('tab');
+    next.delete('participantBookId');
+    next.set('reviewView', selectedView);
+    if (batchId) next.set('reviewBatch', String(batchId));
+    if (rowId) next.set('reviewRow', String(rowId));
+    else next.delete('reviewRow');
+    return next;
+  };
+  const reviewHref = (rowId: number | null, selectedView = view) => {
+    const next = reviewParams(rowId, selectedView);
+    next.set('eventId', String(eventId));
+    return '/admin/reviews?' + next;
+  };
+  const setActiveRowId = (id: number | null) =>
+    setParams(reviewParams(id), { replace: activeRowId !== null });
   /** 상세 창을 닫은 뒤 표에서 구분해 보여 줄 마지막으로 본 행 */
   const [recentRowId, setRecentRowId] = useState<number | null>(null);
   const [page, setPage] = useState(0);
@@ -232,7 +248,6 @@ function ReviewImportWorkspace({
     loadedRef.current = result;
     setLoaded(result);
     setSelectedIds([]);
-    setActiveRowId(null);
     setRecentRowId(null);
     setDraftNote(null);
     setKeyword('');
@@ -243,17 +258,20 @@ function ReviewImportWorkspace({
   useEffect(() => {
     let active = true;
 
+    if (requestedBatch && loadedRef.current?.batch.id === requestedBatch) return;
     getReviewImportHistory(eventId)
       .then(async (next) => {
         if (!active) return;
         setHistory(next);
         const latest = next.batches[0];
 
-        if (!latest) return;
+        if (!latest && !requestedBatch) return;
+        const selectedBatch = requestedBatch ?? latest!.id;
+        const rowCount = next.batches.find((item) => item.id === selectedBatch)?.rowCount ?? 0;
 
-        setRowsProgress({ loaded: 0, total: latest.rowCount });
-        const result = await fetchBatch(eventId, latest.id, (loadedRows) => {
-          if (active) setRowsProgress({ loaded: loadedRows, total: latest.rowCount });
+        setRowsProgress({ loaded: 0, total: rowCount });
+        const result = await fetchBatch(eventId, selectedBatch, (loadedRows) => {
+          if (active) setRowsProgress({ loaded: loadedRows, total: rowCount });
         });
 
         if (active) showBatch(result);
@@ -276,7 +294,7 @@ function ReviewImportWorkspace({
     return () => {
       active = false;
     };
-  }, [eventId, showBatch]);
+  }, [eventId, requestedBatch, showBatch]);
 
   /** 한 번에 하나의 요청만 처리하고, 처리 중에는 페이지의 행사 선택·탭 전환을 막습니다. */
   const run = useCallback(
@@ -363,12 +381,12 @@ function ReviewImportWorkspace({
   );
   const currentPage = clampPage(page, visibleRows.length, pageSize);
   const pageRows = visibleRows.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
-  const readyTotals = useMemo(() => sumCredit(rows.filter(isBulkConfirmableRow)), [rows]);
+  const readyTotals = useMemo(() => sumReviewCredit(rows.filter(isBulkConfirmableRow)), [rows]);
   const selectedRows = useMemo(
     () => rows.filter((row) => selectedIds.includes(row.id) && isBulkConfirmableRow(row)),
     [rows, selectedIds],
   );
-  const selectedTotals = sumCredit(selectedRows);
+  const selectedTotals = sumReviewCredit(selectedRows);
   const eligibleRows = useMemo(
     () => (view === 'ready' ? visibleRows.filter(isBulkConfirmableRow) : []),
     [view, visibleRows],
@@ -441,8 +459,7 @@ function ReviewImportWorkspace({
   };
 
   const changeView = (next: ReviewImportView) => {
-    setView(next);
-    setActiveRowId(null);
+    setParams(reviewParams(null, next));
     setRecentRowId(null);
     setSelectedIds([]);
     setPage(0);
@@ -455,11 +472,11 @@ function ReviewImportWorkspace({
       setRowsProgress({ loaded: 0, total });
 
       try {
-        showBatch(
-          await fetchBatch(eventId, batchId, (loadedRows) =>
-            setRowsProgress({ loaded: loadedRows, total }),
-          ),
+        const result = await fetchBatch(eventId, batchId, (loadedRows) =>
+          setRowsProgress({ loaded: loadedRows, total }),
         );
+        showBatch(result);
+        setParams(reviewParams(null, firstViewWithRows(result.pages.flat()), result.batch.id));
       } finally {
         setRowsProgress(null);
       }
@@ -488,6 +505,7 @@ function ReviewImportWorkspace({
         ]);
         setHistory(nextHistory);
         showBatch(result);
+        setParams(reviewParams(null, firstViewWithRows(result.pages.flat()), result.batch.id));
       } finally {
         setRowsProgress(null);
       }
@@ -537,7 +555,9 @@ function ReviewImportWorkspace({
         const result = await confirmImportedReview(eventId, current.batch.id, row.id, request);
         message = result.alreadyApplied
           ? `엑셀 ${row.sourceRow}행은 이미 반영한 서평입니다. 거리를 더하지 않았습니다.`
-          : `${row.memberName} 님의 “${bookTitle}”에 ${formatPages(result.creditedPages)}(${formatMeters(result.creditedDistanceMeter)})을 반영했습니다.`;
+          : result.creditedDistanceMeter === 0
+            ? `${row.memberName} 님의 “${bookTitle}” 서평을 먼저 확인했습니다. 일지 승인 시 거리가 반영됩니다.`
+            : `${row.memberName} 님의 “${bookTitle}”에 ${formatPages(result.creditedPages)}(${formatMeters(result.creditedDistanceMeter)})을 반영했습니다.`;
       } catch (requestError) {
         if (
           requestError instanceof ApiError &&
@@ -592,26 +612,33 @@ function ReviewImportWorkspace({
       let creditedPages = 0;
       let creditedMeters = 0;
       let alreadyApplied = 0;
+      let zeroCreditCount = 0;
       const failures: string[] = [];
+      const verifiedBooks = new Set<number>();
 
       try {
         for (const [index, row] of targets.entries()) {
           const candidate = getDefaultCandidate(row);
 
-          if (candidate) {
+          if (candidate && verifiedBooks.has(candidate.participantBookId)) {
+            alreadyApplied += 1;
+          } else if (candidate) {
             try {
               const result = await confirmImportedReview(eventId, current.batch.id, row.id, {
                 participantBookId: candidate.participantBookId,
                 expectedApprovedPages: candidate.approvedPages,
                 expectedUncreditedPages: candidate.uncreditedPages,
-                evidenceChecked: true,
+                expectedPendingLogCount: candidate.pendingLogCount,
+                expectedPendingReadPages: candidate.pendingReadPages,
                 note: '',
               });
 
+              verifiedBooks.add(result.participantBookId);
               if (result.alreadyApplied) {
                 alreadyApplied += 1;
               } else {
                 creditedCount += 1;
+                if (result.creditedDistanceMeter === 0) zeroCreditCount += 1;
                 creditedPages += result.creditedPages;
                 creditedMeters += result.creditedDistanceMeter;
               }
@@ -631,8 +658,16 @@ function ReviewImportWorkspace({
       }
 
       const parts = [
-        `${creditedCount}건 반영 (${formatPages(creditedPages)} · ${formatMeters(creditedMeters)})`,
+        zeroCreditCount > 0 && creditedMeters === 0
+          ? `서평 ${zeroCreditCount}건 먼저 확인 · 지금 반영 0m`
+          : `${creditedCount}건 반영 (${formatPages(creditedPages)} · ${formatMeters(creditedMeters)})`,
       ];
+      if (zeroCreditCount > 0)
+        parts.push(
+          creditedMeters === 0
+            ? '일지 승인 시 거리 반영'
+            : `서평 먼저 확인 ${zeroCreditCount}건 · 일지 승인 시 거리 반영`,
+        );
       if (alreadyApplied > 0) parts.push(`이미 반영된 ${alreadyApplied}건은 건너뜀`);
       if (failures.length > 0) parts.push(`실패 ${failures.length}건: ${failures.join(' / ')}`);
       setFeedback({ message: parts.join(' · '), isError: failures.length > 0 });
@@ -717,12 +752,12 @@ function ReviewImportWorkspace({
           <div className="admin-review-import__toolbar">
             <div className="admin-segmented" role="group" aria-label="대조 결과 보기">
               {REVIEW_IMPORT_VIEWS.map((item) => (
-                <button
+                <AdminActionLink
                   key={item.key}
-                  type="button"
+                  href={reviewHref(null, item.key)}
                   aria-pressed={view === item.key}
                   disabled={busy}
-                  onClick={() => changeView(item.key)}
+                  onActivate={() => changeView(item.key)}
                 >
                   {item.label}
                   <b
@@ -732,7 +767,7 @@ function ReviewImportWorkspace({
                   >
                     {counts[item.key].toLocaleString('ko-KR')}
                   </b>
-                </button>
+                </AdminActionLink>
               ))}
             </div>
             <input
@@ -757,7 +792,9 @@ function ReviewImportWorkspace({
                 <strong>
                   {formatPages(readyTotals.pages)} · {formatMeters(readyTotals.meters)}
                 </strong>
-                가 인정됩니다.
+                가 지금 추가됩니다.
+                {readyTotals.pendingMeters > 0 &&
+                  ` 검토 대기 일지가 모두 승인되면 ${formatMeters(readyTotals.pendingMeters)}가 추가됩니다.`}
               </>
             )}
           </p>
@@ -807,6 +844,7 @@ function ReviewImportWorkspace({
                   setSort(nextSort(viewSort, column));
                   setPage(0);
                 }}
+                rowHref={reviewHref}
                 onSelectRow={selectRow}
                 onToggleRow={(rowId, checked) =>
                   setSelectedIds((current) =>
@@ -836,6 +874,8 @@ function ReviewImportWorkspace({
                     )}
                     <span>
                       {formatPages(selectedTotals.pages)} · {formatMeters(selectedTotals.meters)}
+                      {selectedTotals.pendingMeters > 0 &&
+                        ` · 대기 일지 승인 시 ${formatMeters(selectedTotals.pendingMeters)} 추가`}
                     </span>
                   </p>
                   {selectedRows.length < eligibleRows.length && (
@@ -862,7 +902,8 @@ function ReviewImportWorkspace({
                     disabled={busy || readOnly}
                     onClick={() => setBulkOpen(true)}
                   >
-                    선택한 {selectedRows.length.toLocaleString('ko-KR')}건 반영
+                    선택한 {selectedRows.length.toLocaleString('ko-KR')}건{' '}
+                    {selectedTotals.meters === 0 ? '먼저 확인' : '반영'}
                   </button>
                 </div>
               )}
@@ -889,10 +930,13 @@ function ReviewImportWorkspace({
             key={`${activeRow.id}-${activeRow.status}-${activeRow.candidates
               .map(
                 (candidate) =>
-                  `${candidate.participantBookId}:${candidate.approvedPages}:${candidate.uncreditedPages}`,
+                  `${candidate.participantBookId}:${candidate.approvedPages}:${candidate.uncreditedPages}:${candidate.pendingLogCount}:${candidate.pendingReadPages}`,
               )
               .join(',')}`}
             row={activeRow}
+            verifiedBook={reviewTargets?.find(
+              (target) => target.participantBookId === activeRow.verification?.participantBookId,
+            )}
             eventId={eventId}
             position={activeIndex >= 0 ? activeIndex + 1 : null}
             total={visibleRows.length}
@@ -916,6 +960,14 @@ function ReviewImportWorkspace({
             }
             initialNote={draftNote?.rowId === activeRow.id ? draftNote.text : ''}
             onNoteChange={trackNote}
+            links={{
+              previous: activeIndex > 0 ? reviewHref(visibleRows[activeIndex - 1].id) : undefined,
+              next:
+                activeIndex >= 0 && activeIndex < visibleRows.length - 1
+                  ? reviewHref(visibleRows[activeIndex + 1].id)
+                  : undefined,
+              close: reviewHref(null),
+            }}
             onMove={moveRow}
             onClose={closeDetail}
             onConfirm={confirmOne}

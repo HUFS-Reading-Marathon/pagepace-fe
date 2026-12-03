@@ -1,3 +1,4 @@
+import AdminActionLink from '../table/AdminActionLink';
 import ContentSkeleton from '../../layout/ContentSkeleton';
 import type { AdminReviewTarget } from '../../../api/adminReadingLogApi';
 import { formatKoDateTime24 } from '../../../utils/date';
@@ -38,6 +39,7 @@ type Props = {
   onRefresh: () => void;
   onPage: (page: number) => void;
   onPageSize: (size: number) => void;
+  targetHref?: (bookId: number) => string;
   onOpen: (target: AdminReviewTarget) => void;
 };
 
@@ -74,6 +76,7 @@ export default function ReviewTargetTable({
   onRefresh,
   onPage,
   onPageSize,
+  targetHref,
   onOpen,
 }: Props) {
   const start = page * pageSize;
@@ -213,6 +216,9 @@ export default function ReviewTargetTable({
                     </td>
                     <td data-column="pages">
                       {target.approvedReadPages.toLocaleString('ko-KR')}쪽
+                      {(target.pendingLogCount ?? 0) > 0 && (
+                        <small>검토 대기 {target.pendingLogCount}건</small>
+                      )}
                     </td>
                     <td data-column="date">
                       {date ? (
@@ -224,7 +230,7 @@ export default function ReviewTargetTable({
                           {date.at.slice(0, 16).replace('T', ' ')}
                         </time>
                       ) : (
-                        <span title="승인된 일지 · 참가자 알림 없음">알림 없음</span>
+                        <span title="참가자 서평 알림 없음">알림 없음</span>
                       )}
                     </td>
                     <td data-column="status" data-verified={target.reviewVerified || undefined}>
@@ -234,16 +240,19 @@ export default function ReviewTargetTable({
                       {target.distanceToCreditMeter.toLocaleString('ko-KR')}m
                     </td>
                     <td data-column="action">
-                      <button
-                        type="button"
+                      <AdminActionLink
+                        href={
+                          targetHref?.(target.participantBookId) ??
+                          `?tab=manual&participantBookId=${target.participantBookId}`
+                        }
                         id={`review-target-row-${target.participantBookId}`}
                         className="review-targets__open"
                         aria-label={`${number}번 ${target.userName} ${target.bookTitle} 서평 ${target.reviewVerified ? '상세 보기' : '확인하기'}`}
                         disabled={busy}
-                        onClick={() => onOpen(target)}
+                        onActivate={() => onOpen(target)}
                       >
                         {target.reviewVerified ? '상세 보기' : '확인하기'}
-                      </button>
+                      </AdminActionLink>
                     </td>
                   </tr>
                 );

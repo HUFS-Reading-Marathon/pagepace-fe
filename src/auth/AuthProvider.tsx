@@ -3,7 +3,8 @@ import { getCurrentUser, login as requestLogin, logout as requestLogout } from '
 import { ApiError, getApiErrorMessage } from '../api/apiClient';
 import { AuthContext } from './AuthContext';
 import {
-  ACCESS_TOKEN_STORAGE_KEY,
+  isCurrentTokenStorageKey,
+  startGuestSession,
   AUTH_CHANGE_EVENT,
   clearAuthStorage,
   emitAuthChange,
@@ -68,7 +69,7 @@ function AuthProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     if (!initialToken) {
-      clearAuthStorage();
+      startGuestSession();
       return;
     }
 
@@ -109,7 +110,7 @@ function AuthProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     const syncFromStorage = (event: StorageEvent) => {
-      if (event.key !== null && event.key !== ACCESS_TOKEN_STORAGE_KEY) {
+      if (!isCurrentTokenStorageKey(event.key)) {
         return;
       }
 
@@ -190,13 +191,13 @@ function AuthProvider({ children }: PropsWithChildren) {
         let sessionSaved = false;
 
         try {
-          const { accessToken } = await requestLogin(credentials);
+          const { accessToken, accountId } = await requestLogin(credentials);
 
           if (authSequenceRef.current !== sequence) {
             throw new ApiError('로그인 요청이 취소되었습니다.', 0, 'AUTH_REQUEST_CANCELLED');
           }
 
-          if (!saveAuthSession(accessToken, credentials.studentNo)) {
+          if (!saveAuthSession(accessToken, credentials.studentNo, accountId)) {
             throw new ApiError('로그인 정보를 저장하지 못했습니다.', 0, 'AUTH_STORAGE_ERROR');
           }
 
@@ -216,6 +217,7 @@ function AuthProvider({ children }: PropsWithChildren) {
               !sessionSaved || (error instanceof ApiError && error.status === 401);
 
             if (shouldClearSession) {
+              if (!sessionSaved) startGuestSession();
               clearAuthentication();
               emitAuthChange();
             } else {

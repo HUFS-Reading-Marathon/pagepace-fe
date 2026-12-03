@@ -1,8 +1,5 @@
-import {
-  REQUEST_STATUS_LABELS,
-  type BookRequest,
-  type NewBookRequest,
-} from '../../api/bookRequestApi';
+import type { BookSearchResult } from '../../types/book';
+import { REQUEST_STATUS_LABELS, type BookRequest } from '../../api/bookRequestApi';
 
 /** 사용자 도서 문의 목록 한 쪽의 건수(문의 게시판과 같은 10건) */
 export const BOOK_INQUIRIES_PER_PAGE = 10;
@@ -55,40 +52,73 @@ export function bookInquiryResult(row: Pick<BookRequest, 'status' | 'rejectReaso
   }
 }
 
-/** 도서 문의 작성 화면의 주소 값(독서일지 검색어 등). 도서명·ISBN 길이는 서버 제한에 맞춥니다. */
+export function safeLibraryUrl(input: string | null | undefined) {
+  if (!input || !/^https:\/\//i.test(input)) return null;
+  try {
+    const url = new URL(input);
+    return url.protocol === 'https:' &&
+      ['lib.hufs.ac.kr', 'ebook.hufs.ac.kr'].includes(url.hostname) &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      !/[\s\\]/.test(input)
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function readBookInquiryPrefill(params: URLSearchParams) {
   return {
     title: (params.get('title') ?? '').trim().slice(0, 500),
     isbn: (params.get('isbn') ?? '').trim().slice(0, 50),
+    author: (params.get('author') ?? '').trim().slice(0, 255),
+    publisher: (params.get('publisher') ?? '').trim().slice(0, 255),
+    detailUrl: safeLibraryUrl(params.get('detailUrl')) ?? '',
   };
 }
 
-/** 독서일지 검색어를 도서 문의 작성 주소로 바꿉니다. ISBN처럼 보이면 ISBN 칸에 넣습니다. */
-export function bookInquiryWritePath(searchText = '') {
-  const text = searchText.trim();
+export function bookInquiryMetadata(book: BookSearchResult) {
+  return {
+    title: book.title,
+    author: book.author ?? '',
+    publisher: book.publisher ?? '',
+    isbn: book.isbn ?? '',
+    detailUrl:
+      Number.isSafeInteger(book.libraryBookId) && book.libraryBookId > 0
+        ? 'https://lib.hufs.ac.kr/global/search/i-discovery/' + book.libraryBookId
+        : '',
+  };
+}
+
+export function bookInquiryWritePath(searchText = '', book?: BookSearchResult) {
   const params = new URLSearchParams();
-  if (text) params.set(/^[\d\s-]{10,17}[\dXx]?$/.test(text) ? 'isbn' : 'title', text);
+  if (book) {
+    for (const [key, value] of Object.entries(bookInquiryMetadata(book)))
+      if (value) params.set(key, value);
+  } else {
+    const text = searchText.trim();
+    if (text) params.set(/^[\d\s-]{10,17}[\dXx]?$/.test(text) ? 'isbn' : 'title', text);
+  }
   const search = params.toString();
   return `/inquiries/books/new${search ? `?${search}` : ''}`;
 }
 
 export type BookInquiryForm = {
   title: string;
-  readPages: string;
-  reason: NewBookRequest['reason'] | '';
-  isbn: string;
+  author: string;
+  publisher: string;
+  detailUrl: string;
   note: string;
 };
-
-/** 입력값 검사. 서버 규칙(도서명 1~500자, 쪽수 1~400, 사유 필수, ISBN 50자)과 같습니다. */
 export function bookInquiryErrors(form: BookInquiryForm) {
   const errors: Partial<Record<keyof BookInquiryForm, string>> = {};
   if (!form.title.trim()) errors.title = '도서명을 입력해 주세요.';
-  const pages = Number(form.readPages);
-  if (!form.readPages.trim()) errors.readPages = '오늘 읽은 쪽수를 입력해 주세요.';
-  else if (!Number.isInteger(pages) || pages < 1 || pages > 400)
-    errors.readPages = '1쪽부터 400쪽까지 입력할 수 있습니다.';
-  if (!form.reason) errors.reason = '확인이 필요한 이유를 선택해 주세요.';
+  if (!form.author.trim()) errors.author = '저자를 입력해 주세요.';
+  if (!form.publisher.trim()) errors.publisher = '출판사를 입력해 주세요.';
+  if (form.detailUrl.trim() && !safeLibraryUrl(form.detailUrl.trim()))
+    errors.detailUrl = '한국외대 도서관의 https 주소를 입력해 주세요.';
   return errors;
 }
 

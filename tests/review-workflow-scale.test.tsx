@@ -164,6 +164,7 @@ describe('대량 독서일지 검토', () => {
     const rows = visibleLogs(logs, { ...INITIAL_LOG_SEARCH, sort: DEFAULT_LOG_SORT }).slice(0, 20);
     const html = renderToStaticMarkup(
       <ReadingLogQueueList
+        detailHref={(id) => `/admin/logs?eventId=1&logId=${id}`}
         rows={rows}
         total={1200}
         page={0}

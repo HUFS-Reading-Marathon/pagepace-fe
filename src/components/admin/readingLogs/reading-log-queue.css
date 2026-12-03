@@ -64,6 +64,7 @@
   background: #f3f7fa;
 }
 .log-queue__open {
+  text-decoration: none;
   display: inline-flex;
   min-width: 64px;
   min-height: 28px;
@@ -117,4 +118,83 @@
   .log-queue .roster-edit {
     padding-inline: 4px;
   }
+}
+.log-queue__views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  margin: 4px 0 12px;
+}
+.log-queue__views fieldset {
+  display: flex;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #c4d1dd;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.log-queue__views button {
+  border: 0;
+  border-radius: 0;
+  padding: 5px 10px;
+  background: white;
+  color: var(--body);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.log-queue__views button + button {
+  border-left: 1px solid #d7e1e9;
+}
+.log-queue__views button[aria-pressed='true'] {
+  background: #e8f0f7;
+  color: var(--navy-strong);
+  font-weight: 700;
+}
+.log-queue__views button:focus-visible {
+  outline-offset: -2px;
+}
+.log-queue__review-help {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 6px 0 10px;
+}
+.log-books td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.log-books__review[data-verified='true'] {
+  color: #216149;
+}
+.log-books__review[data-verified='false'] {
+  color: #76561d;
+}
+.log-books .log-books__entries {
+  padding: 3px 14px 3px 36px;
+  background: #f5f8fb;
+}
+.log-books__entries ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.log-books__entries li {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 38px;
+  font-size: 13px;
+}
+.log-books__entries li + li {
+  border-top: 1px solid #dfe7ee;
+}
+.log-books__entries li > a {
+  margin-left: auto;
+}
+.log-books__entries small {
+  color: var(--muted);
 }

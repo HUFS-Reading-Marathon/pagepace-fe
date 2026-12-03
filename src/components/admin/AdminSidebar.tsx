@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useState, useSyncExternalStore } from 'react';
+import { selectedEventId } from '../../utils/eventSelection';
 import { matchPath, NavLink, useLocation } from 'react-router-dom';
 
 type AdminMenu = {
@@ -61,6 +62,12 @@ const ADMIN_MENUS: readonly AdminMenu[] = [
   },
 ];
 
+const QUEUE_PATHS = new Set(['/admin/participants', '/admin/logs', '/admin/reviews']);
+function watchEventSelection(onChange: () => void) {
+  window.addEventListener('pagepace:event-selection', onChange);
+  return () => window.removeEventListener('pagepace:event-selection', onChange);
+}
+
 type AdminMenuGroup = AdminMenu['group'];
 
 function isMenuActive(menu: AdminMenu, pathname: string) {
@@ -101,6 +108,11 @@ type AdminSidebarProps = {
 
 function AdminSidebar({ id, hidden = false, collapsibleGroups = true }: AdminSidebarProps) {
   const { pathname } = useLocation();
+  const eventId = useSyncExternalStore(
+    watchEventSelection,
+    () => selectedEventId('admin'),
+    () => undefined,
+  );
   const panelIdPrefix = useId();
   const [openGroups, setOpenGroups] = useState(INITIAL_OPEN_GROUPS);
   const activeGroup = ADMIN_MENUS.find((menu) => isMenuActive(menu, pathname))?.group;
@@ -163,7 +175,11 @@ function AdminSidebar({ id, hidden = false, collapsibleGroups = true }: AdminSid
                       {menus.map((menu) => (
                         <li className="admin-sidebar__item" key={menu.path}>
                           <NavLink
-                            to={menu.path}
+                            to={
+                              eventId && QUEUE_PATHS.has(menu.path)
+                                ? menu.path + `?eventId=${eventId}`
+                                : menu.path
+                            }
                             end={menu.path === '/admin'}
                             className={({ isActive }) =>
                               [

@@ -7,7 +7,14 @@ import { ApiError, apiRequest } from './apiClient';
 
 const ADMIN_READING_LOGS_PATH = '/api/admin/reading-logs';
 
-export type AdminReviewTarget = {
+/** 이전 버전의 응답에는 제출 일지 집계가 없습니다. */
+export type ReviewLogCounts = {
+  approvedLogCount?: number;
+  pendingLogCount?: number;
+  pendingReadPages?: number;
+};
+
+export type AdminReviewTarget = ReviewLogCounts & {
   participantBookId: number;
   participationId: number;
   userId: number;
@@ -118,7 +125,8 @@ export type ManualEvidence = {
   sourceContent: string;
   expectedApprovedPages: number;
   expectedUncreditedPages: number;
-  evidenceChecked: boolean;
+  expectedPendingLogCount?: number;
+  expectedPendingReadPages?: number;
   note?: string;
   replacesEvidenceId?: number;
 };
@@ -153,6 +161,17 @@ export async function getApprovedBookLogs(participantBookId: number) {
     { method: 'GET' },
   );
   return logs ?? [];
+}
+
+export type SubmittedBookLog = ApprovedBookLog & { status: 'APPROVED' | 'SUBMITTED' };
+
+export async function getSubmittedBookLogs(participantBookId: number) {
+  validateId(participantBookId, '독서일지');
+  const rows = await apiRequest<SubmittedBookLog[]>(
+    `${ADMIN_READING_LOGS_PATH}/review-targets/${participantBookId}/submitted-logs`,
+    { method: 'GET' },
+  );
+  return rows ?? [];
 }
 
 /** 참가 도서별 서평 인정 이력 (솔라스 대조 또는 수동 확인) */

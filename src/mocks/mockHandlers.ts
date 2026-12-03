@@ -6,11 +6,13 @@ import { isNoticeBodyTooLong, isNoticeImageKey } from '../utils/noticeContent';
  */
 import type { AdminEvent } from '../types/adminEvent';
 import type { AdminReadingLogResponse } from '../types/adminReadingLogApi';
-import type { AdminReviewTarget, ApprovedBookLog } from '../api/adminReadingLogApi';
+import type { AdminReviewTarget, SubmittedBookLog } from '../api/adminReadingLogApi';
+import { canVerifyReview } from '../types/adminReviewImport';
 import type { ImportedReview, ReviewImportBatch } from '../api/reviewImportApi';
 import type { Ranking } from '../api/rankingApi';
 import type { RosterRow } from '../api/adminRosterApi';
-import type { Inquiry } from '../api/inquiryApi';
+import { safeLibraryUrl } from '../pages/inquiries/bookInquiryState';
+import type { Inquiry, InquiryBook } from '../api/inquiryApi';
 import { NOTICE_PUBLIC_AUTHOR, type Notice } from '../api/noticeApi';
 import { validateNoticeFiles } from '../utils/noticeAttachments';
 import {
@@ -22,7 +24,6 @@ import {
 import { getAccessToken } from '../auth/authStorage';
 import {
   METERS_PER_PAGE,
-  approvedPagesFor,
   bookCredit,
   createMockDb,
   participationTotals,
@@ -416,8 +417,14 @@ function toAdminLog(log: (typeof db.logs)[number]): AdminReadingLogResponse {
       .reduce((sum, item) => sum + item.submittedReadPages, 0);
     const expected = approvedOthers + book.submittedReadPages;
     const exceeded = expected > library.pageCount;
+    const participantBook = db.participantBooks.find(
+      (entry) =>
+        entry.participationId === log.participationId && entry.libraryBookId === book.libraryBookId,
+    );
     return {
       readingLogBookId: book.readingLogBookId,
+      participantBookId: participantBook?.participantBookId ?? null,
+      reviewVerified: participantBook?.evidence.some((item) => !item.revokedAt) ?? false,
       libraryBookId: library.libraryBookId,
       bookTitle: library.title,
       author: library.author,
@@ -483,6 +490,9 @@ function toReviewTarget(book: MockParticipantBook): AdminReviewTarget {
     bookTitle: library.title,
     author: library.author,
     approvedReadPages: credit.approvedPages,
+    approvedLogCount: credit.approvedLogCount,
+    pendingLogCount: credit.pendingLogCount,
+    pendingReadPages: credit.pendingReadPages,
     distanceToCreditMeter: credit.uncreditedPages * METERS_PER_PAGE,
     reviewSearchUrl: `https://lib.hufs.ac.kr/global/?mock-review=${book.participantBookId}`,
     reviewSubmittedAt: book.reviewSubmittedAt,
@@ -494,11 +504,9 @@ function toReviewTarget(book: MockParticipantBook): AdminReviewTarget {
 const eventBooks = (eventId: number) =>
   db.participantBooks.filter((book) => {
     const participation = participationOf(book.participationId);
-    return (
-      participation?.eventId === eventId &&
-      participation.baseStatus === 'APPROVED' &&
-      approvedPagesFor(db, book.participationId, book.libraryBookId) > 0
-    );
+    if (participation?.eventId !== eventId || participation.baseStatus !== 'APPROVED') return false;
+    const credit = bookCredit(db, book);
+    return credit.approvedLogCount + credit.pendingLogCount > 0 || !!credit.evidence;
   });
 
 function toImportedRow(row: (typeof db.importBatches)[number]['rows'][number]): ImportedReview {
@@ -520,9 +528,20 @@ function toImportedRow(row: (typeof db.importBatches)[number]['rows'][number]): 
         bookTitle: library.title,
         libraryBookId: library.libraryBookId,
         approvedPages: credit.approvedPages,
+        approvedLogCount: credit.approvedLogCount,
+        pendingLogCount: credit.pendingLogCount,
+        pendingReadPages: credit.pendingReadPages,
         uncreditedPages: credit.uncreditedPages,
         distanceToCreditMeter: credit.uncreditedPages * METERS_PER_PAGE,
-        matchType: row.libraryBookId === library.libraryBookId ? 'LIBRARY_ID' : 'TITLE',
+        matchType:
+          row.libraryBookId === library.libraryBookId
+            ? 'LIBRARY_ID'
+            : row.bookTitle === library.title
+              ? 'TITLE'
+              : 'MANUAL_SELECTION',
+        author: library.author,
+        publisher: library.publisher,
+        isbn: library.isbn,
       };
     }),
   };
@@ -553,7 +572,7 @@ function verifyBook(
   const evidence = {
     id: db.seq.evidence++,
     sourceUpdatedAt: input.sourceUpdatedAt,
-    creditedPages: credit.approvedPages,
+    creditedPages: credit.uncreditedPages,
     sourceType: input.sourceType,
     verifiedBy: '도서관 관리자',
     verifiedAt: nowIso(),
@@ -571,7 +590,8 @@ function verifyBook(
         row.candidateBookIds.includes(book.participantBookId) &&
         (row.status === 'MATCHED' || row.status === 'NEEDS_REVIEW')
       ) {
-        row.status = 'BOOK_VERIFIED';
+        row.candidateBookIds = row.candidateBookIds.filter((id) => id !== book.participantBookId);
+        if (!row.candidateBookIds.length) row.status = 'BOOK_VERIFIED';
       }
     }
   }
@@ -640,16 +660,22 @@ function eventSummary(eventId: number, courseId: number | null) {
 }
 
 /** 서버와 같이 관리자 목록에서만 작성자 이름을 내려 줍니다(사용자 목록은 authorName: null). */
-function inquiryListing(items: Inquiry[], page: number, showAuthor = false) {
+function inquiryListing(
+  items: (Inquiry & { authorId?: number })[],
+  page: number,
+  showAuthor = false,
+) {
   const size = 15;
   const sorted =
     items[0]?.kind === 'FAQ'
       ? items
       : [...items].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   return {
-    items: sorted
-      .slice(page * size, page * size + size)
-      .map((item) => (showAuthor ? item : { ...item, authorName: null })),
+    items: sorted.slice(page * size, page * size + size).map((item) => {
+      const entry = { ...item };
+      delete entry.authorId;
+      return { ...entry, authorName: showAuthor ? entry.authorName : null };
+    }),
     total: sorted.length,
     pages: Math.max(1, Math.ceil(sorted.length / size)),
   };
@@ -657,6 +683,17 @@ function inquiryListing(items: Inquiry[], page: number, showAuthor = false) {
 
 const matches = (value: string | null | undefined, query: string) =>
   (value ?? '').toLowerCase().includes(query.trim().toLowerCase());
+
+function matchesInquiry(item: Inquiry, query: string) {
+  return [
+    item.title,
+    item.content,
+    item.answer,
+    item.book?.title,
+    item.book?.author,
+    item.book?.publisher,
+  ].some((value) => matches(value, query));
+}
 
 /* ---------- 라우팅 ---------- */
 
@@ -698,13 +735,14 @@ route('POST', /^\/api\/auth\/login$/, ({ body }) => {
       '목데이터 계정이 아닙니다. mockadmin 또는 목 참가자 학번으로 로그인하세요.',
     );
   }
-  return respond({ accessToken: `${TOKEN_PREFIX}${member.userId}` });
+  return respond({ accessToken: `${TOKEN_PREFIX}${member.userId}`, accountId: member.userId });
 });
 route('POST', /^\/api\/auth\/refresh$/, () => {
   // 결과 보고서 'unauthorized' 시나리오: 갱신은 성공시켜, 갱신 뒤에도 보고서 요청만 401을 받는 운영 증상을 재현합니다.
   if (reportScenario() === 'unauthorized') {
     const stored = getAccessToken();
-    if (stored?.startsWith(TOKEN_PREFIX)) return respond({ accessToken: stored });
+    if (stored?.startsWith(TOKEN_PREFIX))
+      return respond({ accessToken: stored, accountId: Number(stored.slice(TOKEN_PREFIX.length)) });
   }
   return fail(401, 'INVALID_REFRESH', '목데이터 모드에서는 다시 로그인해 주세요.');
 });
@@ -933,8 +971,9 @@ route(
     const items = db.inquiries.filter(
       (item) =>
         item.kind === 'QUESTION' &&
-        item.authorName === me!.name &&
-        (matches(item.title, query) || matches(item.content, query) || matches(item.answer, query)),
+        item.authorId === me!.userId &&
+        (url.searchParams.get('booksOnly') !== 'true' || !!item.book) &&
+        matchesInquiry(item, query),
     );
     return respond(inquiryListing(items, Number(url.searchParams.get('page') ?? 0)));
   }),
@@ -949,19 +988,42 @@ route(
     );
     if (me!.role !== 'USER' || !approved)
       return fail(403, 'APPROVAL_REQUIRED', '참가 신청이 승인된 회원이 문의할 수 있습니다.');
+    const rawBook = body.book as Partial<InquiryBook> | undefined;
+    let book: InquiryBook | undefined;
+    if (rawBook) {
+      const clean = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+      book = {
+        title: clean(rawBook.title),
+        author: clean(rawBook.author) || null,
+        publisher: clean(rawBook.publisher) || null,
+        detailUrl: clean(rawBook.detailUrl) || null,
+      };
+      if (
+        !book.title ||
+        !book.author ||
+        !book.publisher ||
+        book.title.length > 500 ||
+        (book.author?.length ?? 0) > 255 ||
+        (book.publisher?.length ?? 0) > 255
+      )
+        return fail(400, 'INVALID_REQUEST', '도서 정보를 확인해 주세요.');
+      if (book.detailUrl && (book.detailUrl.length > 2048 || !safeLibraryUrl(book.detailUrl)))
+        return fail(400, 'INVALID_LIBRARY_URL', '한국외대 도서관의 https 주소를 입력해 주세요.');
+    }
     const item: Inquiry = {
       id: nextInquiryId(),
       kind: 'QUESTION',
+      book,
       title: String(body.title ?? ''),
       content: String(body.content ?? ''),
       answer: null,
-      publicEntry: !!body.publicEntry,
+      publicEntry: !book && !!body.publicEntry,
       authorName: me!.name,
       createdAt: nowIso(),
       answeredAt: null,
       version: 1,
     };
-    db.inquiries.push(item);
+    db.inquiries.push({ ...item, authorId: me!.userId });
     return respond(item);
   }),
 );
@@ -1584,7 +1646,11 @@ route(
       return fail(409, 'REVIEW_ALREADY_VERIFIED', '다른 관리자가 이미 확인한 서평입니다.');
     if (
       Number(body.expectedApprovedPages) !== credit.approvedPages ||
-      Number(body.expectedUncreditedPages) !== credit.uncreditedPages
+      Number(body.expectedUncreditedPages) !== credit.uncreditedPages ||
+      (body.expectedPendingLogCount !== undefined &&
+        body.expectedPendingLogCount !== credit.pendingLogCount) ||
+      (body.expectedPendingReadPages !== undefined &&
+        body.expectedPendingReadPages !== credit.pendingReadPages)
     ) {
       return fail(
         409,
@@ -1592,6 +1658,8 @@ route(
         '승인 분량이 바뀌었습니다. 최신 값을 확인해 주세요.',
       );
     }
+    if (!canVerifyReview(credit.approvedPages, credit.uncreditedPages, credit.pendingLogCount))
+      return fail(409, 'REVIEW_TOTALS_CHANGED', '확인할 제출 일지가 없습니다.');
     verifyBook(book, {
       sourceUpdatedAt: (body.sourceUpdatedAt as string) ?? null,
       sourceContent: (body.sourceContent as string) ?? null,
@@ -1604,24 +1672,45 @@ route(
 );
 route(
   'GET',
-  /^\/api\/admin\/reading-logs\/review-targets\/(\d+)\/approved-logs$/,
-  requireAdmin((_, [, id]) => {
+  /^\/api\/admin\/reading-logs\/review-targets\/(\d+)\/(approved-logs|submitted-logs)$/,
+  requireAdmin((_, [, id, group]) => {
     const book = bookById(id);
     if (!book) return notFound('서평 확인 대상');
     const participation = participationOf(book.participationId)!;
-    const logs: ApprovedBookLog[] = db.logs
-      .filter((log) => log.participationId === book.participationId && log.status === 'APPROVED')
-      .flatMap((log) =>
-        log.books
-          .filter((item) => item.libraryBookId === book.libraryBookId)
-          .map((item) => ({
-            readingLogId: log.readingLogId,
-            eventId: participation.eventId,
-            readingDate: log.readingDate,
-            pages: item.submittedReadPages,
-          })),
+    const logs: SubmittedBookLog[] = [];
+    for (const log of db.logs) {
+      if (
+        log.participationId !== book.participationId ||
+        (log.status !== 'APPROVED' && !(group === 'submitted-logs' && log.status === 'SUBMITTED'))
+      )
+        continue;
+      const pages = log.books.reduce(
+        (sum, item) =>
+          sum + (item.libraryBookId === book.libraryBookId ? item.submittedReadPages : 0),
+        0,
       );
-    return respond(logs);
+      if (pages > 0)
+        logs.push({
+          readingLogId: log.readingLogId,
+          eventId: participation.eventId,
+          readingDate: log.readingDate,
+          pages,
+          status: log.status,
+        });
+    }
+    logs.sort(
+      (a, b) => a.readingDate.localeCompare(b.readingDate) || a.readingLogId - b.readingLogId,
+    );
+    return respond(
+      group === 'submitted-logs'
+        ? logs
+        : logs.map(({ readingLogId, eventId, readingDate, pages }) => ({
+            readingLogId,
+            eventId,
+            readingDate,
+            pages,
+          })),
+    );
   }),
 );
 route(
@@ -1669,7 +1758,9 @@ route(
   'GET',
   /^\/api\/admin\/review-imports\/(\d+)$/,
   requireAdmin(({ url }, [, id]) => {
-    const batch = db.importBatches.find((item) => item.id === Number(id));
+    const batch = db.importBatches.find(
+      (item) => item.id === Number(id) && item.eventId === numberParam(url, 'eventId'),
+    );
     if (!batch) return notFound('업로드 내역');
     const page = Number(url.searchParams.get('page') ?? 0);
     const size = 200;
@@ -1684,9 +1775,9 @@ route(
 route(
   'POST',
   /^\/api\/admin\/review-imports\/(\d+)\/rows\/(\d+)\/confirm$/,
-  requireAdmin(({ body }, [, batchId, rowId]) => {
+  requireAdmin(({ body, url }, [, batchId, rowId]) => {
     const row = db.importBatches
-      .find((item) => item.id === Number(batchId))
+      .find((item) => item.id === Number(batchId) && item.eventId === numberParam(url, 'eventId'))
       ?.rows.find((item) => item.id === Number(rowId));
     if (!row) return notFound('대조 행');
     // 검토 실패 재현 스위치(approve-error·conflict)는 엑셀 대조 반영에도 같게 적용합니다.
@@ -1705,12 +1796,17 @@ route(
     const book = row.candidateBookIds.includes(participantBookId)
       ? db.participantBooks.find((item) => item.participantBookId === participantBookId)
       : undefined;
-    if (!book) return fail(400, 'INVALID_CANDIDATE', '대조 후보가 아닌 도서입니다.');
+    if (!book || user(participationOf(book.participationId)!.userId).studentNo !== row.memberNo)
+      return fail(400, 'INVALID_CANDIDATE', '대조 후보가 아닌 도서입니다.');
     const credit = bookCredit(db, book);
     if (credit.evidence) return fail(409, 'REVIEW_ALREADY_VERIFIED', '이미 확인된 서평입니다.');
     if (
       Number(body.expectedApprovedPages) !== credit.approvedPages ||
-      Number(body.expectedUncreditedPages) !== credit.uncreditedPages
+      Number(body.expectedUncreditedPages) !== credit.uncreditedPages ||
+      (body.expectedPendingLogCount !== undefined &&
+        body.expectedPendingLogCount !== credit.pendingLogCount) ||
+      (body.expectedPendingReadPages !== undefined &&
+        body.expectedPendingReadPages !== credit.pendingReadPages)
     ) {
       return fail(
         409,
@@ -1718,6 +1814,8 @@ route(
         '승인 분량이 바뀌었습니다. 대조 결과를 새로 확인해 주세요.',
       );
     }
+    if (!canVerifyReview(credit.approvedPages, credit.uncreditedPages, credit.pendingLogCount))
+      return fail(409, 'REVIEW_TOTALS_CHANGED', '확인할 제출 일지가 없습니다.');
     const evidence = verifyBook(book, {
       sourceUpdatedAt: row.sourceUpdatedAt,
       sourceContent: row.content,
@@ -1728,8 +1826,8 @@ route(
     row.verification = {
       id: evidence.id,
       participantBookId,
-      creditedPages: credit.approvedPages,
-      creditedDistanceMeter: credit.approvedPages * METERS_PER_PAGE,
+      creditedPages: credit.uncreditedPages,
+      creditedDistanceMeter: credit.uncreditedPages * METERS_PER_PAGE,
       verifiedBy: evidence.verifiedBy,
       verifiedAt: evidence.verifiedAt,
       alreadyApplied: false,
@@ -1951,7 +2049,8 @@ route(
       (item) =>
         item.kind === (faq ? 'FAQ' : 'QUESTION') &&
         (!pending || !item.answer) &&
-        (matches(item.title, query) || matches(item.content, query) || matches(item.answer, query)),
+        (url.searchParams.get('booksOnly') !== 'true' || !!item.book) &&
+        matchesInquiry(item, query),
     );
     return respond(inquiryListing(items, Number(url.searchParams.get('page') ?? 0), true));
   }),

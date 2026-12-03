@@ -1,9 +1,16 @@
 import { ApiError, apiRequest } from './apiClient';
 
-export type BoardView = 'faq' | 'public' | 'mine' | 'pending' | 'all';
+export type BoardView = 'faq' | 'public' | 'mine' | 'pending' | 'all' | 'books';
+export type InquiryBook = {
+  title: string;
+  author: string | null;
+  publisher: string | null;
+  detailUrl: string | null;
+};
 export type Inquiry = {
   id: number;
   kind: 'QUESTION' | 'FAQ';
+  book?: InquiryBook | null;
   title: string;
   content: string;
   answer: string | null;
@@ -19,7 +26,7 @@ export const INQUIRIES_PER_PAGE = 15;
 export async function loadInquiries(view: BoardView, admin: boolean, q: string, page: number) {
   const path = admin
     ? '/api/admin/inquiries'
-    : view === 'mine'
+    : view === 'mine' || view === 'books'
       ? '/api/me/inquiries'
       : '/api/inquiries';
   const params = new URLSearchParams({
@@ -27,9 +34,10 @@ export async function loadInquiries(view: BoardView, admin: boolean, q: string, 
     q,
     page: String(page),
   });
+  if (view === 'books') params.set('booksOnly', 'true');
   if (view === 'pending') params.set('pending', 'true');
   const data = await apiRequest<InquiryListing>(path + '?' + params, {
-    skipAuth: !admin && view !== 'mine',
+    skipAuth: !admin && view !== 'mine' && view !== 'books',
   });
   if (!data) throw new ApiError('문의 목록을 불러오지 못했습니다.');
   return data;
@@ -63,8 +71,13 @@ export async function loadInquiryPage(
   return { ...first, items };
 }
 
-export function postQuestion(title: string, content: string, publicEntry: boolean) {
-  return write('/api/me/inquiries', 'POST', { title, content, publicEntry });
+export function postQuestion(
+  title: string,
+  content: string,
+  publicEntry: boolean,
+  book?: InquiryBook,
+) {
+  return write('/api/me/inquiries', 'POST', { title, content, publicEntry, book });
 }
 export function saveAnswer(item: Inquiry, answer: string) {
   return write(`/api/admin/inquiries/${item.id}/answer`, 'PUT', { answer, version: item.version });

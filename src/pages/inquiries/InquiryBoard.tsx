@@ -17,6 +17,7 @@ import {
 import { formatKoDateKey } from '../../utils/date';
 import SortHeaderButton from '../../components/admin/table/SortHeaderButton';
 import AdminBookRequestsPanel from '../../components/admin/bookRequests/AdminBookRequestsPanel';
+import InquiryBookDetails from './InquiryBookDetails';
 import InquiryAnswerEditor from './InquiryAnswerEditor';
 import FaqOrderEditor from './FaqOrderEditor';
 import '../../styles/admin-participants.css';
@@ -67,6 +68,7 @@ function InquiryEditor({
       {type === 'answer' && item ? (
         <div className="qa-question">
           <strong>{item.title}</strong>
+          <InquiryBookDetails book={item.book} />
           <p>{item.content}</p>
         </div>
       ) : (
@@ -116,8 +118,7 @@ function InquiryEditor({
   );
 }
 
-/** 관리자 화면에만 있는 도서 문의 탭(기존 도서 확인 요청). 일반 문의 API와 따로 동작합니다. */
-type TabView = BoardView | 'books';
+type TabView = BoardView;
 const tabLabel: Record<TabView, string> = {
   faq: '자주 묻는 질문',
   public: '공개 문의',
@@ -183,8 +184,6 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
   const scope = JSON.stringify([view, user?.userId, user?.role, admin]);
   const key = JSON.stringify([admin, view, page, q, oldestFirst, tick, user?.userId]);
   useEffect(() => {
-    // 도서 문의 탭은 자체 목록(행사별 도서 확인 요청)을 불러옵니다.
-    if (view === 'books') return;
     let current = true;
     loadInquiryPage(view, admin, q, page, oldestFirst)
       .then((rows) => {
@@ -260,17 +259,13 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
   }
   const Section = admin ? 'section' : 'main';
   const books = admin && view === 'books';
+  const [legacyOpen, setLegacyOpen] = useState(() => params.has('requestId'));
   const faq = admin && view === 'faq';
   return (
     <Section
       id={admin ? undefined : 'main'}
-      // 도서 문의 탭에는 문의 게시판 입력칸 스타일(.qa-board)을 씌우지 않아 기존 도서 확인 요청 화면 모양을 유지합니다.
       className={
-        books
-          ? 'admin-page qa-board-books'
-          : admin
-            ? `admin-page qa-board${faq ? ' qa-board--faq' : ''}`
-            : 'wrap qa-board qa-public'
+        admin ? `admin-page qa-board${faq ? ' qa-board--faq' : ''}` : 'wrap qa-board qa-public'
       }
     >
       <header className="qa-heading">
@@ -326,61 +321,48 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
           공개로 설정한 자주 묻는 질문은 사용자 문의 게시판에 표시됩니다.
         </p>
       )}
-      {books ? (
-        <AdminBookRequestsPanel />
-      ) : (
-        <>
-          {status && <p role="status">{status}</p>}
-          {faq && ordering ? (
-            <FaqOrderEditor
-              onCancel={closeOrderEditor}
-              onSaved={() => {
-                closeOrderEditor();
-                change('faq');
-                setStatus('FAQ 순서를 저장했습니다.');
-                setTick((value) => value + 1);
+      <>
+        {status && <p role="status">{status}</p>}
+        {faq && ordering ? (
+          <FaqOrderEditor
+            onCancel={closeOrderEditor}
+            onSaved={() => {
+              closeOrderEditor();
+              change('faq');
+              setStatus('FAQ 순서를 저장했습니다.');
+              setTick((value) => value + 1);
+            }}
+          />
+        ) : editor?.type === 'answer' && editor.item ? (
+          <InquiryAnswerEditor
+            key={'answer' + editor.item.id}
+            item={editor.item}
+            saved={saved}
+            close={() => setEditor(null)}
+          />
+        ) : editor ? (
+          <InquiryEditor
+            key={editor.type + String(editor.item?.id ?? '')}
+            editor={editor}
+            saved={saved}
+            close={() => setEditor(null)}
+          />
+        ) : (
+          <>
+            <form
+              key={view + q}
+              className="qa-search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                change(view, 0, String(new FormData(e.currentTarget).get('q') ?? '').trim());
               }}
-            />
-          ) : editor?.type === 'answer' && editor.item ? (
-            <InquiryAnswerEditor
-              key={'answer' + editor.item.id}
-              item={editor.item}
-              saved={saved}
-              close={() => setEditor(null)}
-            />
-          ) : editor ? (
-            <InquiryEditor
-              key={editor.type + String(editor.item?.id ?? '')}
-              editor={editor}
-              saved={saved}
-              close={() => setEditor(null)}
-            />
-          ) : (
-            <>
-              <form
-                key={view + q}
-                className="qa-search"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  change(view, 0, String(new FormData(e.currentTarget).get('q') ?? '').trim());
-                }}
-              >
-                {faq ? (
-                  <div className="qa-faq-search">
-                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                      <circle cx="8.5" cy="8.5" r="5.5" />
-                      <path d="m13 13 4 4" />
-                    </svg>
-                    <input
-                      type="search"
-                      aria-label="질문 또는 답변 검색"
-                      name="q"
-                      maxLength={160}
-                      defaultValue={q}
-                      placeholder="질문 또는 답변 검색"
-                    />
-                  </div>
-                ) : (
+            >
+              {faq ? (
+                <div className="qa-faq-search">
+                  <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                    <circle cx="8.5" cy="8.5" r="5.5" />
+                    <path d="m13 13 4 4" />
+                  </svg>
                   <input
                     type="search"
                     aria-label="질문 또는 답변 검색"
@@ -389,146 +371,181 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
                     defaultValue={q}
                     placeholder="질문 또는 답변 검색"
                   />
-                )}
-                <button className="btn btn-secondary">검색</button>
-                {q && (
-                  <button type="button" className="btn btn-secondary" onClick={() => change(view)}>
-                    초기화
-                  </button>
-                )}
-                {faq && (
-                  <div className="qa-faq-management">
-                    <button
-                      ref={orderTrigger}
-                      type="button"
-                      className="admin-button"
-                      onClick={() => {
-                        setStatus('');
-                        setOrdering(true);
-                      }}
-                    >
-                      순서 변경
-                    </button>
-                    <button
-                      type="button"
-                      className="admin-button admin-button--primary qa-faq-register"
-                      onClick={() => setEditor({ type: 'faq', item: null })}
-                    >
-                      + FAQ 등록
-                    </button>
-                  </div>
-                )}
-              </form>
-              {error && (
-                <p role="alert" className="qa-load-error">
-                  {error}{' '}
-                  <button type="button" className="qa-retry" onClick={() => setTick((t) => t + 1)}>
-                    다시 불러오기
-                  </button>
-                </p>
-              )}
-              {!rows && error ? null : !rows ? (
-                <ContentSkeleton
-                  variant={admin ? 'table' : 'list'}
-                  label="목록을 불러오는 중입니다."
-                />
+                </div>
               ) : (
-                <>
-                  {admin ? (
-                    <div
-                      className="roster-scroll"
-                      role="region"
-                      aria-label={tabLabel[view]}
-                      tabIndex={0}
-                    >
-                      <table
-                        className="roster-table qa-admin-table"
-                        aria-busy={result?.key !== key}
-                      >
-                        <caption className="sr-only">{tabLabel[view]}</caption>
-                        <thead>
-                          <tr>
-                            <th scope="col" className="qa-number">
-                              순번
+                <input
+                  type="search"
+                  aria-label="질문 또는 답변 검색"
+                  name="q"
+                  maxLength={160}
+                  defaultValue={q}
+                  placeholder="질문 또는 답변 검색"
+                />
+              )}
+              <button className="btn btn-secondary">검색</button>
+              {q && (
+                <button type="button" className="btn btn-secondary" onClick={() => change(view)}>
+                  초기화
+                </button>
+              )}
+              {faq && (
+                <div className="qa-faq-management">
+                  <button
+                    ref={orderTrigger}
+                    type="button"
+                    className="admin-button"
+                    onClick={() => {
+                      setStatus('');
+                      setOrdering(true);
+                    }}
+                  >
+                    순서 변경
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-button admin-button--primary qa-faq-register"
+                    onClick={() => setEditor({ type: 'faq', item: null })}
+                  >
+                    + FAQ 등록
+                  </button>
+                </div>
+              )}
+            </form>
+            {error && (
+              <p role="alert" className="qa-load-error">
+                {error}{' '}
+                <button type="button" className="qa-retry" onClick={() => setTick((t) => t + 1)}>
+                  다시 불러오기
+                </button>
+              </p>
+            )}
+            {!rows && error ? null : !rows ? (
+              <ContentSkeleton
+                variant={admin ? 'table' : 'list'}
+                label="목록을 불러오는 중입니다."
+              />
+            ) : (
+              <>
+                {admin ? (
+                  <div
+                    className="roster-scroll"
+                    role="region"
+                    aria-label={tabLabel[view]}
+                    tabIndex={0}
+                  >
+                    <table className="roster-table qa-admin-table" aria-busy={result?.key !== key}>
+                      <caption className="sr-only">{tabLabel[view]}</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" className="qa-number">
+                            순번
+                          </th>
+                          <th scope="col">{view === 'faq' ? '질문' : '문의 제목'}</th>
+                          {view !== 'faq' && (
+                            <th scope="col" className="qa-author">
+                              작성자
                             </th>
-                            <th scope="col">{view === 'faq' ? '질문' : '문의 제목'}</th>
-                            {view !== 'faq' && (
-                              <th scope="col" className="qa-author">
-                                작성자
-                              </th>
-                            )}
-                            {faq ? (
-                              <th scope="col" className="qa-date">
-                                등록일
-                              </th>
-                            ) : (
-                              <th
-                                scope="col"
-                                className="qa-date"
-                                aria-sort={oldestFirst ? 'ascending' : 'descending'}
-                              >
-                                <SortHeaderButton
-                                  label="등록일"
-                                  direction={oldestFirst ? 'ascending' : 'descending'}
-                                  onSort={() => change(view, 0, q, !oldestFirst)}
-                                />
-                              </th>
-                            )}
-                            <th scope="col" className="qa-visible">
-                              공개 여부
+                          )}
+                          {faq ? (
+                            <th scope="col" className="qa-date">
+                              등록일
                             </th>
-                            {view !== 'faq' && (
-                              <th scope="col" className="qa-state">
-                                처리 상태
-                              </th>
-                            )}
+                          ) : (
+                            <th
+                              scope="col"
+                              className="qa-date"
+                              aria-sort={oldestFirst ? 'ascending' : 'descending'}
+                            >
+                              <SortHeaderButton
+                                label="등록일"
+                                direction={oldestFirst ? 'ascending' : 'descending'}
+                                onSort={() => change(view, 0, q, !oldestFirst)}
+                              />
+                            </th>
+                          )}
+                          <th scope="col" className="qa-visible">
+                            공개 여부
+                          </th>
+                          {view !== 'faq' && (
+                            <th scope="col" className="qa-state">
+                              처리 상태
+                            </th>
+                          )}
+                          {!books && (
                             <th scope="col" className="qa-manage">
                               관리
                             </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {rows.items.length === 0 && (
-                            <tr>
-                              <td className="roster-empty" colSpan={view === 'faq' ? 5 : 7}>
-                                {faq && !q ? (
-                                  <div className="qa-faq-empty">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                      <path d="M5 4.5h14v12H9l-4 3zM8 8.5h8M8 12h5" />
-                                    </svg>
-                                    <strong>등록된 자주 묻는 질문이 없습니다.</strong>
-                                    <p>FAQ를 등록해 자주 받는 질문과 답변을 안내해 주세요.</p>
-                                  </div>
-                                ) : q ? (
-                                  '검색 결과가 없습니다.'
-                                ) : view === 'pending' ? (
-                                  '처리 전 문의가 없습니다.'
-                                ) : (
-                                  '등록된 항목이 없습니다.'
-                                )}
-                              </td>
-                            </tr>
                           )}
-                          {rows.items.map((item, index) => (
-                            <tr key={item.id}>
-                              <td className="qa-number">{page * INQUIRIES_PER_PAGE + index + 1}</td>
-                              <td title={item.title}>{item.title}</td>
-                              {view !== 'faq' && (
-                                <td title={item.authorName ?? ''}>{item.authorName || '—'}</td>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.items.length === 0 && (
+                          <tr>
+                            <td className="roster-empty" colSpan={faq ? 5 : books ? 6 : 7}>
+                              {faq && !q ? (
+                                <div className="qa-faq-empty">
+                                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                    <path d="M5 4.5h14v12H9l-4 3zM8 8.5h8M8 12h5" />
+                                  </svg>
+                                  <strong>등록된 자주 묻는 질문이 없습니다.</strong>
+                                  <p>FAQ를 등록해 자주 받는 질문과 답변을 안내해 주세요.</p>
+                                </div>
+                              ) : q ? (
+                                '검색 결과가 없습니다.'
+                              ) : view === 'pending' ? (
+                                '처리 전 문의가 없습니다.'
+                              ) : (
+                                '등록된 항목이 없습니다.'
                               )}
-                              <td>{formatKoDateKey(item.createdAt.slice(0, 10))}</td>
-                              <td>
-                                {item.publicEntry
-                                  ? item.kind === 'QUESTION' && !item.answer
-                                    ? '답변 후 공개'
-                                    : '공개'
-                                  : '비공개'}
+                            </td>
+                          </tr>
+                        )}
+                        {rows.items.map((item, index) => (
+                          <tr
+                            key={item.id}
+                            className={
+                              books && !error && result?.key === key ? 'qa-book-row' : undefined
+                            }
+                            onClick={
+                              books && !error && result?.key === key
+                                ? () => setEditor({ type: 'answer', item })
+                                : undefined
+                            }
+                          >
+                            <td className="qa-number">{page * INQUIRIES_PER_PAGE + index + 1}</td>
+                            <td title={item.title}>
+                              {books ? (
+                                <button
+                                  type="button"
+                                  className="qa-book-title"
+                                  disabled={!!error || result?.key !== key}
+                                  aria-label={
+                                    item.title + ' ' + (item.answer ? '답변 수정' : '답변 작성')
+                                  }
+                                >
+                                  {item.title}
+                                </button>
+                              ) : (
+                                item.title
+                              )}
+                            </td>
+                            {view !== 'faq' && (
+                              <td title={item.authorName ?? ''}>{item.authorName || '—'}</td>
+                            )}
+                            <td>{formatKoDateKey(item.createdAt.slice(0, 10))}</td>
+                            <td>
+                              {item.publicEntry
+                                ? item.kind === 'QUESTION' && !item.answer
+                                  ? '답변 후 공개'
+                                  : '공개'
+                                : '비공개'}
+                            </td>
+                            {view !== 'faq' && (
+                              <td className={item.answer ? undefined : 'qa-pending'}>
+                                {item.answer ? '답변 완료' : '처리 전'}
                               </td>
-                              {view !== 'faq' && (
-                                <td className={item.answer ? undefined : 'qa-pending'}>
-                                  {item.answer ? '답변 완료' : '처리 전'}
-                                </td>
-                              )}
+                            )}
+                            {!books && (
                               <td>
                                 <button
                                   type="button"
@@ -559,78 +576,93 @@ export default function InquiryBoard({ admin = false }: { admin?: boolean }) {
                                   </button>
                                 )}
                               </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <div className="qa-list">
-                      {rows.items.length === 0 && (
-                        <p>
-                          {q
-                            ? '검색 결과가 없습니다.'
-                            : view === 'pending'
-                              ? '답변을 기다리는 문의가 없습니다.'
-                              : '등록된 항목이 없습니다.'}
-                        </p>
-                      )}
-                      {rows.items.map((item) => (
-                        <details key={item.id}>
-                          <summary>
-                            <strong>{item.title}</strong>
-                            <span>
-                              {item.kind === 'FAQ' ? '' : item.answer ? '답변 완료' : '답변 대기'}{' '}
-                              {item.kind === 'QUESTION' && !item.publicEntry && ' · 비공개'}
-                            </span>
-                          </summary>
-                          <div className="qa-detail">
-                            {item.kind === 'QUESTION' && (
-                              <>
-                                <small>
-                                  {item.authorName && item.authorName + ' · '}
-                                  {formatKoDateKey(item.createdAt.slice(0, 10))}
-                                </small>
-                                <p>{item.content}</p>
-                              </>
                             )}
-                            {item.answer && (
-                              <div className="qa-answer">
-                                <strong>도서관 답변</strong>
-                                <p>{item.answer}</p>
-                              </div>
-                            )}
-                          </div>
-                        </details>
-                      ))}
-                    </div>
-                  )}
-                  {rows.pages > 1 && (
-                    <nav className="qa-pages" aria-label="목록 페이지">
-                      <button
-                        className="btn btn-secondary"
-                        disabled={page <= 0}
-                        onClick={() => change(view, page - 1, q)}
-                      >
-                        이전
-                      </button>
-                      <span>
-                        {page + 1} / {rows.pages}
-                      </span>
-                      <button
-                        className="btn btn-secondary"
-                        disabled={page + 1 >= rows.pages}
-                        onClick={() => change(view, page + 1, q)}
-                      >
-                        다음
-                      </button>
-                    </nav>
-                  )}
-                </>
-              )}
-            </>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="qa-list">
+                    {rows.items.length === 0 && (
+                      <p>
+                        {q
+                          ? '검색 결과가 없습니다.'
+                          : view === 'pending'
+                            ? '답변을 기다리는 문의가 없습니다.'
+                            : '등록된 항목이 없습니다.'}
+                      </p>
+                    )}
+                    {rows.items.map((item) => (
+                      <details key={item.id}>
+                        <summary>
+                          <strong>{item.title}</strong>
+                          <span>
+                            {item.kind === 'FAQ' ? '' : item.answer ? '답변 완료' : '답변 대기'}{' '}
+                            {item.kind === 'QUESTION' && !item.publicEntry && ' · 비공개'}
+                          </span>
+                        </summary>
+                        <div className="qa-detail">
+                          {item.kind === 'QUESTION' && (
+                            <>
+                              <small>
+                                {item.authorName && item.authorName + ' · '}
+                                {formatKoDateKey(item.createdAt.slice(0, 10))}
+                              </small>
+                              <InquiryBookDetails book={item.book} />
+                              <p>{item.content}</p>
+                            </>
+                          )}
+                          {item.answer && (
+                            <div className="qa-answer">
+                              <strong>도서관 답변</strong>
+                              <p>{item.answer}</p>
+                            </div>
+                          )}
+                        </div>
+                      </details>
+                    ))}
+                  </div>
+                )}
+                {rows.pages > 1 && (
+                  <nav className="qa-pages" aria-label="목록 페이지">
+                    <button
+                      className="btn btn-secondary"
+                      disabled={page <= 0}
+                      onClick={() => change(view, page - 1, q)}
+                    >
+                      이전
+                    </button>
+                    <span>
+                      {page + 1} / {rows.pages}
+                    </span>
+                    <button
+                      className="btn btn-secondary"
+                      disabled={page + 1 >= rows.pages}
+                      onClick={() => change(view, page + 1, q)}
+                    >
+                      다음
+                    </button>
+                  </nav>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </>
+      {books && !editor && (
+        <details
+          className="book-inquiry-legacy"
+          open={legacyOpen}
+          onToggle={(e) => setLegacyOpen(e.currentTarget.open)}
+        >
+          <summary>이전 도서 확인 요청 관리</summary>
+          {legacyOpen && (
+            <div className="qa-board-books">
+              <AdminBookRequestsPanel />
+            </div>
           )}
-        </>
+        </details>
       )}
     </Section>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { getAdminEvents, getAdminEventCourses } from '../../api/adminEventApi';
 import { getApiErrorMessage } from '../../api/apiClient';
 import {
@@ -63,7 +63,7 @@ function Registry({
     [perPage, setPerPage] = useState(10);
   const [selected, setSelected] = useState<number | null>(null);
   const [sort, setSort] = useState<RosterSort>(DEFAULT_SORT);
-  const [editor, setEditor] = useState<'add' | RosterRow | null>(null);
+  const [editRow, setEditRow] = useState<RosterRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RosterRow | null>(null);
   const [downloading, setDownloading] = useState(false);
   useEffect(() => {
@@ -100,6 +100,21 @@ function Registry({
     event.status,
   );
   const writable = !['FINALIZED', 'ARCHIVED'].includes(event.status);
+  const editor =
+    activeEvent && !loading && !loadError && params.get('add') === '1' ? 'add' : editRow;
+  const addParams = new URLSearchParams(params);
+  addParams.set('eventId', String(event.eventId));
+  addParams.set('add', '1');
+  addParams.delete('applicationId');
+  addParams.delete('participationId');
+  const closeEditor = () => {
+    setEditRow(null);
+    if (params.has('add')) {
+      const next = new URLSearchParams(params);
+      next.delete('add');
+      setParams(next, { replace: true });
+    }
+  };
   const canEdit = (row: RosterRow) =>
     writable &&
     (['APPROVED', 'COMPLETED'].includes(row.participationStatus ?? '') ||
@@ -114,7 +129,7 @@ function Registry({
   const detailIndex = detail
     ? filtered.findIndex((row) => rosterKey(row) === rosterKey(detail))
     : -1;
-  const setDetail = (row: RosterRow | null) => {
+  const detailParams = (row: RosterRow | null) => {
     const next = new URLSearchParams(params);
     next.delete('applicationId');
     next.delete('participationId');
@@ -123,8 +138,9 @@ function Registry({
       if (row.applicationId) next.set('applicationId', String(row.applicationId));
       else if (row.participationId) next.set('participationId', String(row.participationId));
     }
-    setParams(next, { replace: true });
+    return next;
   };
+  const setDetail = (row: RosterRow | null) => setParams(detailParams(row), { replace: true });
   const clearSelection = () => {
     setSelected(null);
     setActionError('');
@@ -157,8 +173,9 @@ function Registry({
   };
   const saved = (text: string) => {
     const added = editor === 'add';
-    setEditor(null);
+    setEditRow(null);
     const next = new URLSearchParams(params);
+    next.delete('add');
     next.delete('applicationId');
     next.delete('participationId');
     if (added) next.delete('status');
@@ -210,14 +227,15 @@ function Registry({
               ))}
             </select>
           </label>
-          <button
-            className="roster-btn roster-primary"
-            type="button"
-            disabled={!activeEvent || !ready}
-            onClick={() => setEditor('add')}
-          >
-            참가자 추가
-          </button>
+          {activeEvent && ready ? (
+            <Link className="roster-btn roster-primary" to={`?${addParams}`} replace>
+              참가자 추가
+            </Link>
+          ) : (
+            <button className="roster-btn roster-primary" type="button" disabled>
+              참가자 추가
+            </button>
+          )}
         </div>
       </header>
       {message && (
@@ -304,7 +322,7 @@ function Registry({
             type="button"
             disabled={!ready || !checked || !canEdit(checked)}
             onClick={() => {
-              if (checked) setEditor(checked);
+              if (checked) setEditRow(checked);
             }}
           >
             수정
@@ -314,6 +332,7 @@ function Registry({
           rows={visible}
           selected={checked ? selected : null}
           onSelect={setSelected}
+          detailHref={(row) => `?${detailParams(row)}`}
           onOpen={setDetail}
           busy={!ready}
           sort={sort}
@@ -411,7 +430,7 @@ function Registry({
           number={detailIndex >= 0 ? filtered[detailIndex].number : undefined}
           editable={canEdit(detail)}
           onClose={() => setDetail(null)}
-          onEdit={() => setEditor(detail)}
+          onEdit={() => setEditRow(detail)}
           previous={detailIndex > 0 ? () => setDetail(filtered[detailIndex - 1]) : undefined}
           next={
             detailIndex >= 0 && detailIndex + 1 < filtered.length
@@ -428,7 +447,7 @@ function Registry({
           courses={courses}
           courseChangesAllowed={activeEvent}
           participant={editor === 'add' ? undefined : editor}
-          onClose={() => setEditor(null)}
+          onClose={closeEditor}
           onSaved={saved}
         />
       )}

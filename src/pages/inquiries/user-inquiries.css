@@ -423,7 +423,7 @@
   margin-bottom: 8px;
 }
 
-.inquiry-write input:not([type='radio']),
+.inquiry-write__field > input:not([type='radio']),
 .inquiry-write textarea {
   width: 100%;
   min-width: 0;
@@ -438,7 +438,7 @@
 }
 
 /* 제목 입력칸 46px, 문의 내용은 처음 220px에서 세로로만 늘릴 수 있습니다. */
-.inquiry-write input:not([type='radio']) {
+.inquiry-write__field > input:not([type='radio']) {
   height: 46px;
 }
 
@@ -572,7 +572,24 @@
   font-weight: 600;
 }
 
-/* 도서 문의 작성: 문의 작성과 같은 960px 단일 열 */
+/* 도서명은 저자·출판사보다 긴 제목을 입력할 수 있도록 넓게 둡니다. */
+.book-inquiry-write__book-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px 16px;
+}
+
+.book-inquiry-write__url {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .book-inquiry-write__book-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .book-inquiry-write__intro {
   margin: 0;
   color: #536271;
@@ -705,4 +722,50 @@
   .inquiry-board__chevron {
     transition: none;
   }
+}
+
+.inquiry-book-details {
+  display: grid;
+  gap: 0.48rem;
+  margin: 0.65rem 0 1rem;
+  line-height: 1.5;
+}
+.inquiry-book-details > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.inquiry-book-details dt {
+  color: #526678;
+}
+.inquiry-book-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.inquiry-book-details a,
+.reading-book-inquiry-action a {
+  color: #214f7c;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+.book-inquiry-lookup,
+.book-inquiry-legacy {
+  padding: 0.75rem 0;
+  border-block: 1px solid #dae1e8;
+}
+.book-inquiry-lookup summary,
+.book-inquiry-legacy summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.book-inquiry-legacy {
+  margin-top: 1.25rem;
+}
+.reading-book-inquiry-action {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+  font-size: 0.9rem;
 }

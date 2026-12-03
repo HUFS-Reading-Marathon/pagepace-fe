@@ -3,6 +3,7 @@ import { apiRequest } from '../src/api/apiClient';
 
 function setup() {
   let token = 'reader-a';
+  vi.stubGlobal('sessionStorage', { getItem: () => 'legacy' });
   vi.stubGlobal('localStorage', { getItem: () => token });
   const replies: Array<(value: Response) => void> = [];
   const fetch = vi.fn(() => new Promise<Response>((resolve) => replies.push(resolve)));

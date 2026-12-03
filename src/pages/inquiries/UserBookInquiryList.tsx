@@ -133,7 +133,7 @@ export default function UserBookInquiryList({
         if (active)
           setResult({
             attempt,
-            error: getApiErrorMessage(error, '도서 문의 내역을 불러오지 못했습니다.'),
+            error: getApiErrorMessage(error, '이전 도서 확인 요청을 불러오지 못했습니다.'),
           });
       });
     return () => {
@@ -155,15 +155,15 @@ export default function UserBookInquiryList({
           </button>
         </p>
       ) : !listing || !current?.data ? (
-        <ContentSkeleton variant="list" label="도서 문의 내역을 불러오는 중입니다." />
+        <ContentSkeleton variant="list" label="이전 도서 확인 요청을 불러오는 중입니다." />
       ) : (
         <>
           <p className="book-inquiry__event">{current.data.eventTitle}</p>
           {listing.items.length === 0 ? (
             <p className="inquiry-board__message">
               {query
-                ? `“${query}”에 해당하는 도서 문의가 없습니다.`
-                : '접수한 도서 문의가 없습니다. 검색되지 않거나 쪽수가 없는 책은 도서 문의로 남겨 주세요.'}
+                ? `“${query}”에 해당하는 이전 도서 확인 요청이 없습니다.`
+                : '이 회차에 접수한 이전 도서 확인 요청이 없습니다.'}
             </p>
           ) : (
             <>
@@ -171,13 +171,13 @@ export default function UserBookInquiryList({
                 <span>도서명</span>
                 <span>처리 상태</span>
               </div>
-              <ul className="inquiry-board__list" aria-label="도서 문의">
+              <ul className="inquiry-board__list" aria-label="이전 도서 확인 요청">
                 {listing.items.map((item) => (
                   <BookInquiryItem key={item.id} item={item} />
                 ))}
               </ul>
               {listing.pages > 1 && (
-                <nav className="inquiry-board__pages" aria-label="도서 문의 페이지">
+                <nav className="inquiry-board__pages" aria-label="이전 도서 확인 요청 페이지">
                   <button
                     type="button"
                     disabled={listing.page === 0}

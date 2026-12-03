@@ -169,6 +169,31 @@
   cursor: default;
 }
 
+.qa-admin-table tbody tr.qa-book-row {
+  cursor: pointer;
+}
+.qa-admin-table .qa-book-title {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--navy-strong);
+  font: inherit;
+  text-align: left;
+  cursor: inherit;
+}
+.qa-admin-table .qa-book-title:focus-visible {
+  outline: 2px solid var(--navy-strong);
+  outline-offset: 2px;
+}
+.qa-admin-table .qa-book-row:hover .qa-book-title {
+  text-decoration: underline;
+}
+
 /* 목록을 불러오지 못했을 때의 안내와 다시 불러오기 버튼: 같은 줄, 좁은 화면에서는 자연스럽게 줄바꿈 */
 .qa-load-error {
   display: flex;

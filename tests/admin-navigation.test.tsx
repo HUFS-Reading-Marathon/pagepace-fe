@@ -14,7 +14,7 @@ import { Route, Routes } from 'react-router-dom';
 
 vi.mock('../src/auth', () => ({ useAuth: () => ({ logout: vi.fn() }) }));
 
-it('네이비 상단 바 한 줄에 도서관 홈·메인 홈·로그아웃을, 관리자 업무는 왼쪽 메뉴에 둔다', () => {
+it('네이비 상단 바 한 줄에 도서관 홈·메인 홈·다른 계정 로그인·로그아웃을, 관리자 업무는 왼쪽 메뉴에 둔다', () => {
   const render = (element: React.ReactElement) =>
     renderToStaticMarkup(
       <MemoryRouter initialEntries={['/admin/participants']}>{element}</MemoryRouter>,
@@ -29,7 +29,10 @@ it('네이비 상단 바 한 줄에 도서관 홈·메인 홈·로그아웃을, 
   expect(header).toContain('Hankuk University of Foreign Studies · Global Campus Library');
 
   const menu = header.match(/<nav\b[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
-  expect(menu.match(/<(?:a|button)\b/g)).toHaveLength(3);
+  expect(menu.match(/<(?:a|button)\b/g)).toHaveLength(4);
+  expect(menu).toMatch(
+    /<a\b[^>]*href="\/login"[^>]*target="_blank"[^>]*>다른 계정으로 로그인<\/a>/,
+  );
   expect(menu).toContain('href="https://lib.hufs.ac.kr/global/"');
   expect(menu).toContain('도서관 홈');
   expect(menu).toMatch(/<a\b[^>]*href="\/"[^>]*>메인 홈<\/a>/);

@@ -472,7 +472,8 @@
   flex-wrap: wrap;
 }
 
-.admin-segmented button {
+.admin-segmented :is(button, a) {
+  text-decoration: none;
   display: inline-flex;
   min-height: 36px;
   padding: 6px 12px;
@@ -489,11 +490,11 @@
   cursor: pointer;
 }
 
-.admin-segmented button:hover {
+.admin-segmented :is(button, a):hover {
   color: var(--navy-strong);
 }
 
-.admin-segmented button[aria-pressed='true'] {
+.admin-segmented :is(button, a)[aria-pressed='true'] {
   background: var(--surface);
   box-shadow: 0 1px 3px rgba(16, 47, 81, 0.12);
   color: var(--navy-strong);
@@ -895,7 +896,7 @@
 }
 
 .admin-page-tabs__link:focus-visible,
-.admin-segmented button:focus-visible,
+.admin-segmented :is(button, a):focus-visible,
 .admin-queue__item:focus-visible,
 .admin-detail-panel__nav button:focus-visible,
 .admin-checklist input:focus-visible,

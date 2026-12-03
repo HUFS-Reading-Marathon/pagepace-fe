@@ -2,6 +2,7 @@ import {
   clearAuthStorage,
   emitAuthChange,
   getAccessToken,
+  getSessionAccountId,
   saveAccessToken,
 } from '../auth/authStorage';
 import { MOCK_MODE } from '../mocks/mockMode';
@@ -12,7 +13,7 @@ type ApiRequestOptions = RequestInit & {
   skipRefresh?: boolean;
 };
 
-let refreshPromise: Promise<string> | null = null;
+const pendingRefresh = new Map<string, Promise<void>>();
 
 export class ApiError extends Error {
   readonly status: number;
@@ -104,6 +105,7 @@ async function requestResponse(
   } = options;
   const headers = new Headers(initialHeaders);
   const token = skipAuth ? null : getAccessToken();
+  const account = token ? getSessionAccountId() : null;
 
   headers.set('Accept', accept);
 
@@ -127,21 +129,28 @@ async function requestResponse(
     );
   }
 
-  if (response.status === 401 && !skipAuth && !skipRefresh) {
+  if (token && (account !== getSessionAccountId() || !getAccessToken())) {
+    throw new ApiError('로그인 계정이 변경되었습니다.', 0, 'AUTH_REQUEST_CANCELLED');
+  }
+  if (response.status === 401 && token && !skipRefresh) {
     try {
-      await refreshAccessToken();
+      await refreshAccessToken(token, account);
     } catch (error) {
       // 백엔드는 리프레시 쿠키가 없으면 400(REFRESH_REQUIRED), 무효·만료·비활성 계정이면 401을 돌려줍니다.
       // 둘 다 세션을 되살릴 수 없으므로 정리하고, 네트워크 오류·5xx는 다음 요청에서 다시 시도합니다.
       if (
         error instanceof ApiError &&
         (error.status === 400 || error.status === 401) &&
+        getSessionAccountId() === account &&
         getAccessToken() === token
       ) {
         clearAuthStorage();
         emitAuthChange();
       }
       throw error;
+    }
+    if (account !== getSessionAccountId() || !getAccessToken()) {
+      throw new ApiError('로그인 계정이 변경되었습니다.', 0, 'AUTH_REQUEST_CANCELLED');
     }
     return requestResponse(path, { ...options, skipRefresh: true }, accept);
   }
@@ -230,30 +239,37 @@ async function requestJson<T>(path: string, options: ApiRequestOptions = {}): Pr
   return payload.data;
 }
 
-async function refreshAccessToken() {
-  if (!refreshPromise) {
-    refreshPromise = (async () => {
-      const session = await apiRequest<{ accessToken: string }>('/api/auth/refresh', {
+async function refreshAccessToken(originalToken: string, account: string | null): Promise<void> {
+  const key = account ?? 'legacy';
+  const inFlight = pendingRefresh.get(key);
+  if (inFlight) return inFlight;
+
+  const renew = async () => {
+    if (getSessionAccountId() !== account || getAccessToken() !== originalToken) return;
+
+    const result = await apiRequest<{ accessToken: string; accountId?: number }>(
+      '/api/auth/refresh',
+      {
         method: 'POST',
+        headers: account ? { 'X-PagePace-Session': account } : {},
         skipAuth: true,
         skipRefresh: true,
-      });
-      const accessToken = session?.accessToken?.trim();
+      },
+    );
+    if (getSessionAccountId() !== account || getAccessToken() !== originalToken) return;
+    if (!result?.accessToken?.trim() || (account && String(result.accountId) !== account)) {
+      throw new ApiError('인증 갱신 응답을 확인하지 못했습니다.', 401, 'INVALID_REFRESH_RESPONSE');
+    }
+    saveAccessToken(result.accessToken);
+  };
 
-      if (!accessToken) {
-        throw new ApiError(
-          '인증 갱신 응답을 확인하지 못했습니다.',
-          200,
-          'INVALID_REFRESH_RESPONSE',
-        );
-      }
-
-      saveAccessToken(accessToken);
-      return accessToken;
-    })().finally(() => {
-      refreshPromise = null;
-    });
+  // Sibling tabs share the same account's rotating HttpOnly cookie. Only renew once at a time.
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  const request = locks ? locks.request('pagepace:refresh:' + key, renew) : renew();
+  pendingRefresh.set(key, request);
+  try {
+    await request;
+  } finally {
+    pendingRefresh.delete(key);
   }
-
-  return refreshPromise;
 }

@@ -1,3 +1,4 @@
+import { getSessionAccountId } from '../auth/authStorage';
 import { ApiError, apiRequest } from './apiClient';
 import type {
   AccessTokenResponse,
@@ -51,17 +52,18 @@ export async function login(credentials: LoginRequest) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'X-PagePace-Session': 'account',
     },
     body: JSON.stringify(credentials),
     skipAuth: true,
   });
   const accessToken = response?.accessToken?.trim();
 
-  if (!accessToken) {
+  if (!accessToken || !response?.accountId) {
     throw new ApiError('로그인 응답에 Access Token이 없습니다.', 200, 'INVALID_LOGIN_RESPONSE');
   }
 
-  return { accessToken } satisfies AccessTokenResponse;
+  return { accessToken, accountId: response.accountId } satisfies AccessTokenResponse;
 }
 
 export async function getCurrentUser() {
@@ -81,7 +83,9 @@ export async function getCurrentUser() {
 }
 
 export async function logout() {
+  const account = getSessionAccountId();
   await apiRequest<null>(LOGOUT_PATH, {
+    headers: account ? { 'X-PagePace-Session': account } : {},
     method: 'POST',
     skipRefresh: true,
   });

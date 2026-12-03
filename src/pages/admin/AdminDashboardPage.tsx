@@ -271,7 +271,7 @@ function AdminDashboardPage() {
               {events.length === 0 && <option value="">등록된 행사 없음</option>}
               {events.map((event) => (
                 <option key={event.eventId} value={event.eventId}>
-                  {event.roundNo}회 · {event.title}
+                  {event.title}
                 </option>
               ))}
             </select>

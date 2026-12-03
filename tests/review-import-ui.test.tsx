@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import ReviewImportBulkDialog from '../src/components/admin/reviews/ReviewImportBulkDialog';
 import ReviewImportDetailPanel from '../src/components/admin/reviews/ReviewImportDetailPanel';
 import ReviewImportTable from '../src/components/admin/reviews/ReviewImportTable';
 import {
@@ -93,11 +94,13 @@ describe('솔라스 자료 대조 기능', () => {
     const html = renderPanel(row);
     expect(html).not.toContain('<script>');
     expect(html).toContain('&lt;script&gt;');
-    expect(html).toContain('87쪽');
+    expect(html).toContain('200쪽');
     expect(html).toContain('435m');
-    expect(html).toContain('113쪽');
+    expect(html).not.toContain('113쪽');
+    expect(html).toContain('이번에 추가할 거리');
+    expect(html).toContain('승인될 때마다 거리에 자동 반영됩니다');
     expect(html).toContain('001234567');
-    expect(html).toMatch(/<button type="submit"[^>]*disabled=""/);
+    expect(html).not.toMatch(/<button type="submit"[^>]*disabled=""/);
   });
   it('솔라스 값과 PagePace 기록을 항목별로 대조해 일치 여부를 표시한다', () => {
     const html = renderPanel({
@@ -106,11 +109,136 @@ describe('솔라스 자료 대조 기능', () => {
       memberName: '다른이름',
       warnings: ['회원번호는 같지만 이름이 다릅니다. 작성자를 확인해 주세요.'],
     });
-    expect(html).toContain('솔라스 서평');
-    expect(html).toContain('PagePace 기록');
-    expect(html).toContain('is-different');
+    expect(html).toContain('서평 원문');
+    expect(html).toContain('반영할 도서 선택');
+    expect(html).toContain('이 참가자의 도서 선택');
     expect(html).toContain('확인 사항');
-    expect(html).toContain('검토 메모 (필수)');
+    expect(html).toContain('도서 또는 작성자를 확인한 근거 (선택)');
+  });
+  it('검토 메모 없이도 확인한 도서는 반영할 수 있고 새 거리 0m에서는 승인을 막는다', () => {
+    const warning = renderPanel({ ...row, warnings: ['작성자 확인'] });
+    expect(warning).not.toMatch(/<textarea[^>]*required/);
+    expect(warning).not.toMatch(/<button type="submit"[^>]*disabled=""/);
+    const zero = {
+      ...row,
+      candidates: [{ ...row.candidates[0], uncreditedPages: 0, distanceToCreditMeter: 0 }],
+    };
+    expect(renderPanel(zero)).toContain('현재 새로 반영할 거리가 없습니다.');
+    expect(renderPanel(zero)).toMatch(/<button type="submit"[^>]*disabled=""/);
+    expect(isBulkConfirmableRow(zero)).toBe(false);
+  });
+  it('첫 일지가 검토 대기면 지금 0m에 서평을 먼저 승인하고 대기가 모두 승인될 때의 거리를 표기한다', () => {
+    const first = {
+      ...row,
+      candidates: [
+        {
+          ...row.candidates[0],
+          approvedPages: 0,
+          uncreditedPages: 0,
+          distanceToCreditMeter: 0,
+          approvedLogCount: 0,
+          pendingLogCount: 1,
+          pendingReadPages: 24,
+        },
+      ],
+    };
+    const html = renderPanel(first);
+    expect(html).toContain('제출된 독서일지 1건 · 24쪽 (검토 대기)');
+    expect(html).toContain('서평 먼저 승인');
+    expect(html).toContain('120m');
+    expect(html).not.toMatch(/<button type="submit"[^>]*disabled=""/);
+    expect(isBulkConfirmableRow(first)).toBe(true);
+    expect(isBulkConfirmableRow({ ...first, status: 'BOOK_VERIFIED' })).toBe(false);
+    const mixed = renderPanel({
+      ...row,
+      candidates: [
+        { ...row.candidates[0], approvedLogCount: 2, pendingLogCount: 1, pendingReadPages: 12 },
+      ],
+    });
+    expect(mixed).toContain('제출된 독서일지 3건 · 승인 2건 (200쪽) · 검토 대기 1건 (12쪽)');
+    expect(mixed).toContain('60m');
+    const approved = renderPanel({
+      ...row,
+      candidates: [
+        { ...row.candidates[0], approvedLogCount: 2, pendingLogCount: 0, pendingReadPages: 0 },
+      ],
+    });
+    expect(approved).toContain('제출된 독서일지 2건 · 200쪽');
+    expect(approved).not.toContain('검토 대기 0건');
+  });
+  it('일괄 확인창은 대기만 있는 서평의 현재 0m와 승인 시 거리를 구분하고 같은 책을 두 번 더하지 않는다', () => {
+    const first: ImportedReview = {
+      ...row,
+      candidates: [
+        {
+          ...row.candidates[0],
+          approvedPages: 0,
+          uncreditedPages: 0,
+          distanceToCreditMeter: 0,
+          approvedLogCount: 0,
+          pendingLogCount: 1,
+          pendingReadPages: 24,
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <ReviewImportBulkDialog
+        rows={[first, { ...first, id: 99 }]}
+        progress={null}
+        onCancel={() => {}}
+        onConfirm={() => {}}
+      />,
+    );
+    expect(html).toContain('2건 먼저 확인');
+    expect(html).toContain('대기 일지 승인 시');
+    expect(html).toContain('120m');
+    expect(html).not.toContain('240m');
+    expect(html).toContain('같은 참가자·도서 중복');
+  });
+  it('처리 완료에서는 승인 당시 반영량과 이후 일지 자동 반영을 구별한다', () => {
+    const verification = {
+      id: 15,
+      participantBookId: 9,
+      creditedPages: 87,
+      creditedDistanceMeter: 435,
+      verifiedBy: '관리자',
+      verifiedAt: '2026-01-04T08:00:00',
+      alreadyApplied: true,
+    };
+    const done = renderPanel({ ...row, candidates: [], status: 'ALREADY_APPLIED', verification });
+    expect(done).toContain('승인 당시 반영');
+    expect(done).toContain('87쪽');
+    expect(done).toContain('435m');
+    expect(done).toContain('승인될 때마다 거리에 자동 반영됩니다');
+    expect(done).not.toContain('이번에 추가할 거리');
+    const revoked = renderPanel({ ...row, candidates: [], status: 'NO_CREDIT', verification });
+    expect(revoked).toContain('취소 전 반영');
+    expect(revoked).not.toContain('자동 반영됩니다');
+  });
+  it('도서관 서지 JSON을 자연어로 읽고 같은 자료번호의 부제 차이는 정상 처리한다', () => {
+    const html = renderPanel({
+      ...row,
+      bookTitle: '모순 : 양귀자 소설',
+      bibliographicInfo: '{"PERSONAL_NAME":"양귀자","PAGE":"315 p.","HEIGHT":"23 cm"}',
+      candidates: [{ ...row.candidates[0], bookTitle: '모순' }],
+    });
+    expect(html).toContain('저자 양귀자 · 분량 315쪽');
+    expect(html).not.toContain('PERSONAL_NAME');
+    expect(html).toContain('도서관 자료번호 일치');
+    expect(html).not.toContain('도서 또는 작성자를 확인한 근거');
+    expect(html).not.toMatch(/<button type="submit"[^>]*disabled=""/);
+  });
+  it('수동 선택은 단일 후보여도 사전 선택하지 않고 일괄 반영에서도 제외한다', () => {
+    const manual: ImportedReview = {
+      ...row,
+      status: 'NEEDS_REVIEW',
+      warnings: ['자료번호 확인'],
+      candidates: [{ ...row.candidates[0], matchType: 'MANUAL_SELECTION' }],
+    };
+    const html = renderPanel(manual);
+    expect(html).toContain('<option value="0" selected="">이 참가자의 도서 선택</option>');
+    expect(html).toMatch(/<button type="submit"[^>]*disabled=""/);
+    expect(isBulkConfirmableRow(manual)).toBe(false);
   });
   it('별도 제목 없이 제공된 서평은 원문을 한 번만 보여 준다', () => {
     const text = '책을 읽고 남긴 짧은 감상입니다.';
@@ -169,7 +297,7 @@ describe('솔라스 자료 대조 기능', () => {
       'type="checkbox"',
     );
   });
-  it('상세 창은 위에 제목·위치·이전·다음·닫기, 아래에 원문 확인·자동 이동·반영 버튼을 고정한다', () => {
+  it('상세 창은 위에 제목·위치·이전·다음·닫기, 아래에 자동 이동·반영 버튼을 고정한다', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <ReviewImportDetailPanel
@@ -190,15 +318,14 @@ describe('솔라스 자료 대조 기능', () => {
     const head = html.match(/<header class="admin-review-dialog__head">([\s\S]*?)<\/header>/)![1];
     expect(head).toContain('서평 대조 상세');
     expect(head).toContain('3 / 12');
-    for (const label of ['이전 대상', '다음 대상', '닫기'])
-      expect(head).toContain(`>${label}</button>`);
+    for (const label of ['이전 대상', '다음 대상', '닫기']) expect(head).toContain(`>${label}</a>`);
     const foot = html.match(/<footer class="admin-review-dialog__foot">([\s\S]*?)<\/footer>/)![1];
-    expect(foot).toContain('원문 확인');
+    expect(foot).not.toContain('원문 확인');
     expect(foot).toContain('반영 후 다음 대상으로 이동');
     expect(foot).toMatch(/<button type="submit"[^>]*disabled=""/);
     // 작성 중이던 검토 메모를 다시 그려도 이어서 보여 주고, 메모 칸은 본문(스크롤 영역)에 둡니다.
     expect(html).toMatch(/<div class="admin-review-dialog__body">[\s\S]*판본만 다름<\/textarea>/);
-    expect(html).toContain('검토 메모 (필수)');
+    expect(html).toContain('도서 또는 작성자를 확인한 근거 (선택)');
   });
   it('현재 보기에서 빠진 행(방금 반영한 행)은 위치 없이 보여 주고 이전·다음을 끈다', () => {
     const html = renderToStaticMarkup(
@@ -217,14 +344,14 @@ describe('솔라스 자료 대조 기능', () => {
       </MemoryRouter>,
     );
     expect(html).toContain('현재 보기·검색 조건에 포함되지 않은 행입니다.');
-    expect(html).toMatch(/disabled=""[^>]*>이전 대상<\/button>/);
-    expect(html).toMatch(/disabled=""[^>]*>다음 대상<\/button>/);
+    expect(html).toMatch(/aria-disabled="true"[^>]*>이전 대상<\/a>/);
+    expect(html).toMatch(/aria-disabled="true"[^>]*>다음 대상<\/a>/);
     expect(html).not.toContain('admin-review-dialog__foot');
   });
   it('표의 행마다 상세 보기 버튼을 두고, 전체 선택은 이 쪽의 반영 가능 행만 고른다', () => {
     const html = renderTable('ready', [row]);
     expect(html).toContain('aria-label="이 쪽의 반영 가능 서평 전체 선택"');
-    expect(html).toMatch(/<button type="button" id="review-import-row-4"[^>]*>상세 보기<\/button>/);
+    expect(html).toMatch(/<a [^>]*id="review-import-row-4"[^>]*>상세 보기<\/a>/);
     expect(html).not.toContain('tabindex="0"');
   });
   it('엑셀 행 번호·작성자·회원번호·도서명으로 대조 결과를 찾는다', () => {
@@ -250,7 +377,6 @@ describe('솔라스 자료 대조 기능', () => {
       participantBookId: 9,
       expectedApprovedPages: 200,
       expectedUncreditedPages: 87,
-      evidenceChecked: true,
       note: '확인',
     };
     await confirmImportedReview(7, 5, 4, request);
@@ -297,7 +423,6 @@ describe('관리자 서평 확인', () => {
       sourceContent: '도서관의 서평 본문',
       expectedApprovedPages: 87,
       expectedUncreditedPages: 87,
-      evidenceChecked: true,
     };
     const result = { ...target, distanceToCreditMeter: 0 };
     vi.mocked(apiRequest).mockResolvedValue(result);

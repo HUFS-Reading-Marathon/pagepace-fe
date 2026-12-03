@@ -47,6 +47,7 @@ function list(filter: 'ALL' | 'SUBMITTED') {
   const rows = filter === 'ALL' ? [submitted, reviewed] : [submitted];
   return renderToStaticMarkup(
     <ReadingLogQueueList
+      detailHref={(id) => `/admin/logs?eventId=1&logId=${id}`}
       rows={rows}
       total={10 + rows.length}
       page={1}
@@ -210,6 +211,7 @@ it('페이지는 기본 20건이고 10·20·50건을 고를 수 있으며 현재
 it('검색 영역에 코스·제출 기간·초기화·새로고침을 함께 둔다', () => {
   const html = renderToStaticMarkup(
     <ReadingLogQueueList
+      detailHref={(id) => `/admin/logs?eventId=1&logId=${id}`}
       rows={[submitted]}
       total={1}
       page={0}

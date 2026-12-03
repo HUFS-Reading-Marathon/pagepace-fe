@@ -94,6 +94,9 @@ function AdminHeader({ sidebarCollapsed, onToggleSidebar }: AdminHeaderProps) {
               </a>
 
               <Link to="/">메인 홈</Link>
+              <a href="/login" target="_blank" rel="noopener">
+                다른 계정으로 로그인
+              </a>
 
               <button type="button" className="admin-topbar__logout" onClick={handleLogout}>
                 <svg width="14" height="14" viewBox="0 0 18 18" aria-hidden="true">

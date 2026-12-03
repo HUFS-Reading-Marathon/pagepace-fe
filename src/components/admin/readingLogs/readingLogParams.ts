@@ -15,13 +15,27 @@ export const DEFAULT_LOG_FILTER: LogFilter = 'SUBMITTED';
 /** 목록 화면 상태. URL 검색 파라미터에 담아 상세 화면에서 돌아오거나 새로고침해도 그대로 복원합니다. */
 export type LogListState = {
   status: LogFilter;
+  view?: 'logs';
+  review?: 'verified' | 'unverified';
   search: LogSearch;
   /** 0부터 시작 (URL에는 1부터 씁니다) */
   page: number;
   pageSize: number;
 };
 
-const LIST_KEYS = ['status', 'q', 'from', 'to', 'course', 'sort', 'dir', 'page', 'size'];
+const LIST_KEYS = [
+  'status',
+  'q',
+  'from',
+  'to',
+  'course',
+  'sort',
+  'dir',
+  'page',
+  'size',
+  'view',
+  'review',
+];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SORT_COLUMNS = Object.keys(LOG_COLUMNS).filter((key) => key !== 'number');
 
@@ -33,6 +47,7 @@ export function readLogListState(params: URLSearchParams): LogListState {
     column && SORT_COLUMNS.includes(column)
       ? { column: column as LogSort['column'], direction }
       : DEFAULT_LOG_SORT;
+  const review = params.get('review');
   const date = (key: string) => {
     const value = params.get(key) ?? '';
     return DATE.test(value) ? value : '';
@@ -41,6 +56,8 @@ export function readLogListState(params: URLSearchParams): LogListState {
   const page = Number(params.get('page'));
   return {
     status: status && LOG_FILTERS.includes(status) ? status : DEFAULT_LOG_FILTER,
+    ...(params.get('view') === 'logs' && { view: 'logs' as const }),
+    ...(review === 'verified' || review === 'unverified' ? { review } : {}),
     search: {
       ...INITIAL_LOG_SEARCH,
       query: params.get('q') ?? '',
@@ -68,6 +85,8 @@ export function writeLogListState(
   for (const key of LIST_KEYS) next.delete(key);
   const { status, search, page, pageSize } = state;
   if (explicitStatus || status !== DEFAULT_LOG_FILTER) next.set('status', status);
+  if (state.view) next.set('view', state.view);
+  if (state.review) next.set('review', state.review);
   if (search.query) next.set('q', search.query);
   if (search.from) next.set('from', search.from);
   if (search.to) next.set('to', search.to);
