@@ -165,6 +165,15 @@
   line-height: 1.5;
 }
 
+/* 소속 정보의 학년·성별처럼 라벨이 선택 상자를 감싸는 항목: 위 항목과 라벨·선택 상자 사이 간격을 맞춥니다. */
+.apply-field > label.apply-field:not(.sr-only) {
+  margin: 16px 0 0;
+}
+
+.apply-field > label.apply-field > select {
+  margin-top: 8px;
+}
+
 .apply-fieldset {
   min-width: 0;
   margin: 0;
@@ -811,5 +820,25 @@
 
   .apply-inline .apply-button {
     width: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  /* 휴대폰: 상태·마감일을 첫 줄에, 신청기간을 둘째 줄에 두어 날짜가 어색하게 꺾이지 않게 합니다. */
+  .apply-status {
+    gap: 6px 12px;
+  }
+
+  .apply-status__period {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .apply-status__period::before {
+    display: none;
+  }
+
+  .apply-header h1 {
+    margin-top: 20px;
   }
 }

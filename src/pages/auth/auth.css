@@ -242,7 +242,7 @@
 
 @media (max-width: 520px) {
   .auth-page {
-    padding: 48px 16px 64px;
+    padding: 48px var(--mobile-gutter) 64px;
   }
 
   .auth-kicker {
@@ -257,17 +257,36 @@
 
   .auth-description {
     margin-top: 12px;
-    font-size: 13px;
+    font-size: 14px;
+    line-height: 1.6;
   }
 
   .auth-form-group {
     margin-bottom: 18px;
   }
 
+  /* 아이디 저장과 비밀번호 찾기를 한 줄 양 끝에 두고 터치 영역을 넓힙니다. */
   .auth-options {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .auth-check,
+  .auth-text-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    font-size: 14px;
+  }
+
+  .auth-check input {
+    width: 18px;
+    height: 18px;
+  }
+
+  .auth-back-link {
+    min-height: 44px;
+    margin-top: 8px;
+    font-size: 14px;
   }
 
   .auth-submit-button {

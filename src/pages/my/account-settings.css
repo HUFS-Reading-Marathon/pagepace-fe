@@ -239,7 +239,11 @@
 
 @media (max-width: 560px) {
   .account-page {
-    padding-top: 36px;
+    width: min(100% - var(--mobile-gutter) * 2, 680px);
+    padding: 28px 0 60px;
+  }
+  .account-page h1 {
+    font-size: 30px;
   }
   .account-page .apply-segments {
     grid-template-columns: repeat(2, minmax(0, 1fr));

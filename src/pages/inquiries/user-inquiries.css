@@ -677,6 +677,23 @@
     display: none;
   }
 
+  /* 검색창과 버튼을 한 줄에 두고, 검색 초기화 링크만 다음 줄로 보냅니다. */
+  .inquiry-board__search input {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  .inquiry-board__search .btn {
+    flex: none;
+    padding-inline: 18px;
+  }
+
+  .inquiry-board__search .inquiry-board__reset {
+    flex-basis: 100%;
+    text-align: left;
+  }
+
   .inquiry-board__toggle {
     padding-inline: 4px;
     grid-template-columns: minmax(0, 1fr) auto 16px;
@@ -699,8 +716,13 @@
     gap: 18px;
   }
 
+  /* 제목과 작성 버튼을 한 줄에 두어 목록이 첫 화면에 더 많이 보이게 합니다. */
+  .inquiry-board .user-page__head {
+    align-items: center;
+  }
+
   .inquiry-board .user-page__head .btn {
-    width: 100%;
+    padding-inline: 16px;
   }
 
   .inquiry-write__actions .btn {

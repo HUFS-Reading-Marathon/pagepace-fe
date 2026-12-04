@@ -86,7 +86,22 @@
     grid-template-columns: 1fr;
   }
 
+  /* 휴대폰: 바로 위 목록의 구분선과 겹쳐 선이 두 줄로 보이지 않게 하고, 안내 문구와 버튼 사이를 띄웁니다. */
+  .user-page__cta {
+    margin-top: 32px;
+    padding-top: 0;
+    gap: 16px;
+    border-top: 0;
+  }
+
+  .user-page__cta p {
+    font-size: 15px;
+    line-height: 1.65;
+  }
+
   .user-page__cta .btn {
     width: 100%;
+    min-height: 52px;
+    box-shadow: none;
   }
 }
