@@ -52,13 +52,7 @@ function isMyLibraryItemActive(href: string, pathname: string) {
   return pathname === href;
 }
 
-function EventNavigation({
-  mobile = false,
-  onNavigate,
-}: {
-  mobile?: boolean;
-  onNavigate?: () => void;
-}) {
+function EventNavigation() {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -88,9 +82,9 @@ function EventNavigation({
   return (
     <div
       ref={container}
-      className={`header-event-menu${mobile ? ' header-event-menu--mobile' : ''}`}
+      className="header-event-menu"
       onPointerEnter={(event) => {
-        if (!mobile && event.pointerType === 'mouse') setOpen(true);
+        if (event.pointerType === 'mouse') setOpen(true);
       }}
       onPointerLeave={() => {
         if (!container.current?.contains(document.activeElement)) setOpen(false);
@@ -154,10 +148,7 @@ function EventNavigation({
             key={item.href}
             to={item.href}
             aria-current={isActiveNavItem(item.href, pathname) ? 'page' : undefined}
-            onClick={() => {
-              setOpen(false);
-              onNavigate?.();
-            }}
+            onClick={() => setOpen(false)}
           >
             {item.label}
           </Link>
@@ -168,9 +159,13 @@ function EventNavigation({
 }
 
 function Header() {
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // 모바일 메뉴는 연 시점의 주소(location.key)에 묶어, 페이지를 이동하면 별도 처리 없이 닫힙니다.
+  const [mobileMenuKey, setMobileMenuKey] = useState<string | null>(null);
   const [isMyLibraryDropdownHidden, setIsMyLibraryDropdownHidden] = useState(false);
   const location = useLocation();
+  const isMobileMenuOpen = mobileMenuKey === location.key;
+  const headerRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const { user, isAuthenticated, isInitializing, logout } = useAuth();
   const hasAuthSession = isAuthenticated || isInitializing;
@@ -179,8 +174,27 @@ function Header() {
   const isMyLibraryActive = isMyLibraryPath(location.pathname);
 
   const closeMobileMenu = () => {
-    setIsMobileMenuOpen(false);
+    setMobileMenuKey(null);
   };
+
+  // 열린 모바일 메뉴는 ESC 또는 헤더 바깥(본문 가림막 포함)을 누르면 닫습니다.
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (!headerRef.current?.contains(event.target as Node)) setMobileMenuKey(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMobileMenuKey(null);
+      menuButtonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [isMobileMenuOpen]);
 
   const hideMyLibraryDropdown = () => {
     setIsMyLibraryDropdownHidden(true);
@@ -217,7 +231,7 @@ function Header() {
               ),
             )}
             {isAuthenticated && (
-              <a href="/login" target="_blank" rel="noopener">
+              <a className="topbar-switch-account" href="/login" target="_blank" rel="noopener">
                 다른 계정으로 로그인
               </a>
             )}
@@ -225,7 +239,7 @@ function Header() {
         </div>
       </div>
 
-      <header className="site-header">
+      <header ref={headerRef} className="site-header">
         <div className="wrap header-main">
           <Link
             className="brand"
@@ -317,63 +331,79 @@ function Header() {
           </nav>
 
           <button
+            ref={menuButtonRef}
             className="mobile-menu-button"
             type="button"
             aria-expanded={isMobileMenuOpen}
             aria-controls="mobilePanel"
-            aria-label="모바일 메뉴 열기"
-            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+            aria-label={isMobileMenuOpen ? '모바일 메뉴 닫기' : '모바일 메뉴 열기'}
+            onClick={() => setMobileMenuKey(isMobileMenuOpen ? null : location.key)}
           >
             <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-              <path
-                d="M3 6h16M3 11h16M3 16h16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="square"
-              />
+              <path className="mobile-menu-icon-line mobile-menu-icon-line--top" d="M3 6h16" />
+              <path className="mobile-menu-icon-line mobile-menu-icon-line--middle" d="M3 11h16" />
+              <path className="mobile-menu-icon-line mobile-menu-icon-line--bottom" d="M3 16h16" />
             </svg>
           </button>
         </div>
 
         <nav
-          className={`mobile-panel ${isMobileMenuOpen ? 'is-open' : ''}`}
+          className={`mobile-panel${isMobileMenuOpen ? ' is-open' : ''}`}
           id="mobilePanel"
           aria-label="모바일 주메뉴"
+          aria-hidden={!isMobileMenuOpen}
+          inert={!isMobileMenuOpen}
         >
-          <div className="wrap">
-            <EventNavigation key={location.key} mobile onNavigate={closeMobileMenu} />
-            {NAV_ITEMS.map((item) => {
-              const isActive = isActiveNavItem(item.href, location.pathname);
-
-              return (
+          <div className="wrap mobile-panel-inner">
+            <div className="mobile-nav-group" role="group" aria-labelledby="mobileEventGroup">
+              <span className="mobile-nav-group-title" id="mobileEventGroup">
+                행사안내
+              </span>
+              {EVENT_ITEMS.map((item) => (
                 <Link
                   key={item.href}
                   to={item.href}
                   onClick={closeMobileMenu}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={isActive ? 'is-active' : undefined}
+                  aria-current={isActiveNavItem(item.href, location.pathname) ? 'page' : undefined}
+                  className="mobile-nav-sublink"
                 >
                   {item.label}
                 </Link>
-              );
-            })}
+              ))}
+            </div>
+
+            <div className="mobile-nav-primary">
+              {NAV_ITEMS.map((item) => {
+                const isActive = isActiveNavItem(item.href, location.pathname);
+
+                return (
+                  <Link
+                    key={item.href}
+                    to={item.href}
+                    onClick={closeMobileMenu}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`mobile-nav-link${isActive ? ' is-active' : ''}`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
 
             {hasAdminRole ? (
-              <Link to="/admin" onClick={closeMobileMenu}>
-                관리자 대시보드
-              </Link>
+              <div className="mobile-nav-primary">
+                <Link to="/admin" onClick={closeMobileMenu} className="mobile-nav-link">
+                  관리자 대시보드
+                </Link>
+              </div>
             ) : (
-              <div className="mobile-library-group">
-                <Link
-                  to="/my"
-                  onClick={closeMobileMenu}
-                  className={['mobile-library-title', isMyLibraryActive ? 'is-active' : '']
-                    .filter(Boolean)
-                    .join(' ')}
+              <div className="mobile-nav-group" role="group" aria-labelledby="mobileLibraryGroup">
+                <span
+                  className={`mobile-nav-group-title${isMyLibraryActive ? ' is-active' : ''}`}
+                  id="mobileLibraryGroup"
                 >
                   나의 기록
-                </Link>
+                </span>
                 {MY_LIBRARY_ITEMS.map((item) => {
                   const isActive = isMyLibraryItemActive(item.href, location.pathname);
 
@@ -383,7 +413,7 @@ function Header() {
                       to={item.href}
                       onClick={closeMobileMenu}
                       aria-current={isActive ? 'page' : undefined}
-                      className="mobile-library-link"
+                      className="mobile-nav-sublink"
                     >
                       {item.label}
                     </Link>
@@ -392,28 +422,41 @@ function Header() {
               </div>
             )}
 
-            {isAuthenticated && (
-              <a href="/login" target="_blank" rel="noopener" onClick={closeMobileMenu}>
-                다른 계정으로 로그인
-              </a>
-            )}
-            {hasAuthSession ? (
-              <button type="button" className="mobile-auth-button" onClick={handleLogout}>
-                로그아웃
-              </button>
-            ) : (
-              <Link
-                to="/login"
-                onClick={closeMobileMenu}
-                aria-current={location.pathname === '/login' ? 'page' : undefined}
-                className={`mobile-session-link${location.pathname === '/login' ? ' is-active' : ''}`}
-              >
-                로그인
-              </Link>
-            )}
+            <div className="mobile-nav-account">
+              {hasAuthSession ? (
+                <button type="button" className="mobile-auth-button" onClick={handleLogout}>
+                  로그아웃
+                </button>
+              ) : (
+                <Link
+                  to="/login"
+                  onClick={closeMobileMenu}
+                  aria-current={location.pathname === '/login' ? 'page' : undefined}
+                  className="mobile-session-link"
+                >
+                  로그인
+                </Link>
+              )}
+              {isAuthenticated && (
+                <a
+                  className="mobile-switch-account"
+                  href="/login"
+                  target="_blank"
+                  rel="noopener"
+                  onClick={closeMobileMenu}
+                >
+                  다른 계정으로 로그인
+                </a>
+              )}
+            </div>
           </div>
         </nav>
       </header>
+
+      <div
+        className={`mobile-menu-scrim${isMobileMenuOpen ? ' is-open' : ''}`}
+        aria-hidden="true"
+      />
     </>
   );
 }
