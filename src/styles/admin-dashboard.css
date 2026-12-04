@@ -1004,13 +1004,51 @@
     justify-content: flex-start;
   }
 
+  /* 요약 카드는 2열로 두고, 첫 카드(참가 인원)만 한 줄 전체를 씁니다. */
   .admin-dashboard__metrics {
-    grid-template-columns: 1fr;
+    margin-top: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .admin-dashboard__metric:first-child {
+    grid-column: 1 / -1;
   }
 
   .admin-dashboard__metric {
-    min-height: 152px;
-    padding: 19px 18px 17px;
+    min-height: 0;
+    padding: 14px 14px 13px;
+  }
+
+  .admin-dashboard__metric-heading {
+    gap: 8px;
+  }
+
+  .admin-dashboard__metric-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+  }
+
+  .admin-dashboard__metric-icon svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .admin-dashboard__metric-value {
+    margin-top: 10px;
+  }
+
+  .admin-dashboard__metric-value strong {
+    font-size: 28px;
+  }
+
+  .admin-dashboard__metric-value span {
+    font-size: 13px;
+  }
+
+  .admin-dashboard__metric-description {
+    white-space: normal;
   }
 
   .admin-dashboard__card {

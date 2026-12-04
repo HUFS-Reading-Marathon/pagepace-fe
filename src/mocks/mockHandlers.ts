@@ -36,7 +36,7 @@ import {
 import { addLargeReviewEvent, mockDatasetVariant } from './mockLargeData';
 import { mockCoverUrl } from './mockCovers';
 import { maskName } from '../utils/nameMask';
-import { canSubmitReadingLog, koreaToday } from '../utils/eventSelection';
+import { canApply, canSubmitReadingLog, koreaToday } from '../utils/eventSelection';
 import type { BookRequest } from '../api/bookRequestApi';
 import type { MyParticipation } from '../types/participation';
 import {
@@ -890,7 +890,11 @@ const publicEvents = () =>
   db.events.filter((item) => item.publicVisible && !['DRAFT', 'ARCHIVED'].includes(item.status));
 route('GET', /^\/api\/events$/, () => respond(publicEvents().map(toPublicEvent)));
 route('GET', /^\/api\/events\/current$/, () => {
-  const current = publicEvents().find((item) => item.status === 'IN_PROGRESS') ?? publicEvents()[0];
+  // 오늘 참가신청을 받는 공개 행사가 있으면 그 행사를 대표 행사로 보여 신청 흐름을 바로 확인할 수 있게 합니다.
+  const current =
+    publicEvents().find((item) => canApply(item)) ??
+    publicEvents().find((item) => item.status === 'IN_PROGRESS') ??
+    publicEvents()[0];
   return current
     ? respond(toPublicEvent(current))
     : fail(404, 'EVENT_NOT_FOUND', '공개된 행사가 없습니다.');

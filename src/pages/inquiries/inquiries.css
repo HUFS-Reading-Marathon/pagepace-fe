@@ -332,6 +332,17 @@
   gap: 8px;
 }
 @media (max-width: 700px) {
+  /* 검색창과 검색 버튼을 한 줄에 둡니다. */
+  .admin-page.qa-board:not(.qa-board--faq) .qa-search {
+    flex-wrap: nowrap;
+  }
+  .admin-page.qa-board:not(.qa-board--faq) .qa-search input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .admin-page.qa-board:not(.qa-board--faq) .qa-search button {
+    flex: none;
+  }
   .qa-reply__sheet {
     padding: 18px 16px;
   }

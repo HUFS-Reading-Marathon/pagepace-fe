@@ -17,6 +17,7 @@ import type { Notice, NoticeColor } from '../api/noticeApi';
 import type { Inquiry } from '../api/inquiryApi';
 import type { BookRequest } from '../api/bookRequestApi';
 import { toStoredNoticeContent } from '../utils/noticeContent';
+import { koreaToday } from '../utils/eventSelection';
 
 export const METERS_PER_PAGE = 5;
 export const MOCK_TODAY = '2026-11-24';
@@ -320,9 +321,15 @@ export function createMockDb(): MockDb {
     createdAt: at(dates[0], 9),
     updatedAt: at(dates[0], 9),
   });
+  const nextRoundDates = (today: string): [string, string, string, string] => {
+    const applicationEnd = addDays(today, 11);
+    const eventStart = addDays(applicationEnd, 21);
+    return [addDays(today, -14), applicationEnd, eventStart, addDays(eventStart, 54)];
+  };
   const events = [
     event(6, 6, 'IN_PROGRESS', ['2026-11-01', '2026-11-30', '2026-11-01', '2026-12-31'], true),
-    event(7, 7, 'APPLICATION_OPEN', ['2026-11-20', '2026-12-15', '2027-01-05', '2027-02-28'], true),
+    // 7회는 실제 오늘 날짜 기준으로 신청 접수 중이 되게 기간을 잡아, 미참가·비로그인 계정으로 참가신청 전체 흐름을 확인합니다.
+    event(7, 7, 'APPLICATION_OPEN', nextRoundDates(koreaToday()), true),
     event(5, 5, 'FINALIZED', ['2025-11-24', '2025-12-07', '2025-12-08', '2026-02-01'], false),
   ];
 

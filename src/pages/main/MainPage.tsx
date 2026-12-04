@@ -194,7 +194,8 @@ function MainPage() {
             {showMyRecord ? (
               <div className="personal-hero-message">
                 <h1 id="heroTitle">
-                  {eventTitle}
+                  {/* 참가 중인 행사와 대표 행사가 다를 수 있어(예: 다음 회차 신청 접수 중) 기록과 같은 행사명을 보입니다. */}
+                  {myParticipation?.eventTitle || eventTitle}
                   <span>{displayName}님, 환영합니다.</span>
                 </h1>
 

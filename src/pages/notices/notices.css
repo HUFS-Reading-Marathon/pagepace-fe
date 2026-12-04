@@ -38,3 +38,35 @@
   min-height: 280px;
   padding: 34px;
 }
+
+@media (max-width: 560px) {
+  .notice-detail-page {
+    width: min(100% - var(--mobile-gutter) * 2, 900px);
+    padding: 24px 0 60px;
+  }
+
+  .notice-detail-page > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .notice-detail-page > article {
+    margin-top: 12px;
+  }
+
+  .notice-detail-page header {
+    padding: 22px 20px 18px;
+  }
+
+  .notice-detail-page h1 {
+    margin: 8px 0;
+    font-size: 23px;
+    line-height: 1.4;
+  }
+
+  .notice-detail-page article > .notice-body {
+    min-height: 200px;
+    padding: 22px 20px 26px;
+  }
+}

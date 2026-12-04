@@ -113,6 +113,7 @@ function BookSearchField({
             }}
             placeholder="책 제목 또는 ISBN을 입력해 주세요"
             autoComplete="off"
+            enterKeyHint="search"
           />
           {waiting && !selectedBook && <span className="reading-book-search-spinner" />}
         </div>

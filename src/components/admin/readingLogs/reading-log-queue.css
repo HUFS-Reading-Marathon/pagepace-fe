@@ -100,7 +100,9 @@
   .log-queue .roster-edit {
     align-self: start;
   }
+  /* 시작일 ~ 종료일을 한 줄에 둡니다(.roster-filters input의 전체 폭 배치를 덮어씀). */
   .log-queue__filters input[type='date'] {
+    grid-column: auto;
     width: 100%;
   }
   .log-queue__dates {

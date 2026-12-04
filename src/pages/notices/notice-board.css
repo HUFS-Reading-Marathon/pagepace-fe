@@ -188,6 +188,24 @@
 }
 
 @media (max-width: 560px) {
+  /* 검색창과 버튼을 한 줄에 둡니다. */
+  .notice-board__search input {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  .notice-board__search .btn {
+    flex: none;
+    width: auto;
+    padding-inline: 18px;
+  }
+
+  .notice-board__search .notice-board__reset {
+    flex-basis: 100%;
+    text-align: left;
+  }
+
   .notice-board__columns,
   .notice-board__list a {
     grid-template-columns: 40px minmax(0, 1fr);

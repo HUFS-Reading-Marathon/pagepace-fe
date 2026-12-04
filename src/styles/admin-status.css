@@ -386,13 +386,17 @@
     grid-template-columns: 1fr;
   }
 
+  /* 공개 설정·새로고침·다운로드 버튼을 세로로 길게 쌓지 않고 한 줄 격자로 둡니다. */
   .admin-status__actions > div {
-    align-items: stretch;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: 6px;
   }
 
   .admin-status__actions button {
     width: 100%;
+    min-height: 44px;
+    padding-inline: 6px;
   }
 }
 

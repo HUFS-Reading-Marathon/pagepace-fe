@@ -508,7 +508,7 @@
 
 @media (max-width: 600px) {
   .my-library-page {
-    width: min(100% - 28px, 1180px);
+    width: min(100% - var(--mobile-gutter) * 2, 1180px);
     padding-top: 32px;
   }
 
@@ -1882,7 +1882,7 @@
 @media (max-width: 720px) {
   .log-page,
   .page-container {
-    width: min(100% - 28px, 1120px);
+    width: min(100% - var(--mobile-gutter) * 2, 1120px);
     padding-top: 42px;
   }
 
@@ -1891,8 +1891,9 @@
     padding-bottom: 48px;
   }
 
+  /* 독서일지 화면 안의 버튼만 전체 너비로 둡니다(다른 화면의 .btn에 번지지 않도록 범위를 한정). */
   .log-primary-link,
-  .btn {
+  :is(.log-page, .page-container) .btn {
     width: 100%;
   }
 }
@@ -2198,7 +2199,7 @@
 
 @media (max-width: 720px) {
   .reading-detail-page {
-    width: min(100% - 28px, 1000px);
+    width: min(100% - var(--mobile-gutter) * 2, 1000px);
     padding: 32px 0 64px;
   }
 
@@ -2261,5 +2262,38 @@
 
   .reading-log-write-aside {
     position: static;
+  }
+}
+
+/* ===== 독서일지 작성: 휴대폰 ===== */
+@media (max-width: 560px) {
+  /* 작성 폼의 바깥 카드 테두리를 없애 카드 안 카드 구조를 피하고, 입력칸을 페이지 여백에 맞춥니다. */
+  .reading-log-write-main.reading-log-card {
+    margin-top: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .reading-current-book-guide {
+    gap: 10px 12px;
+    padding: 14px;
+  }
+
+  .reading-log-summary {
+    padding-block: 14px;
+  }
+
+  .reading-log-submit {
+    min-height: 52px;
+    font-size: 16px;
+  }
+
+  .reading-log-write-aside {
+    margin-top: 8px;
+  }
+
+  .reading-log-side-card {
+    padding: 16px;
   }
 }

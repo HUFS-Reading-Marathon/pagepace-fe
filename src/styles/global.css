@@ -1,4 +1,6 @@
 :root {
+  /* 휴대폰 좌우 여백. 320px대 소형 화면은 16px로 줄입니다(아래 max-width: 360px). */
+  --mobile-gutter: 20px;
   --navy: #2f6092;
   --navy-strong: #1f4f82;
   --navy-dark: #173f67;
@@ -310,30 +312,46 @@ img {
 
 .mobile-menu-button {
   display: none;
+  flex: none;
   width: 44px;
   height: 44px;
+  padding: 0;
   border: 1px solid var(--line);
   background: #fff;
   color: var(--navy-strong);
   border-radius: var(--radius);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.mobile-panel {
+/* 햄버거 아이콘의 세 줄이 열림 상태에서 X로 바뀝니다. */
+.mobile-menu-icon-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 0.22s ease,
+    opacity 0.16s ease;
+}
+
+.mobile-menu-button[aria-expanded='true'] .mobile-menu-icon-line--top {
+  transform: translateY(5px) rotate(45deg);
+}
+
+.mobile-menu-button[aria-expanded='true'] .mobile-menu-icon-line--middle {
+  opacity: 0;
+}
+
+.mobile-menu-button[aria-expanded='true'] .mobile-menu-icon-line--bottom {
+  transform: translateY(-5px) rotate(-45deg);
+}
+
+.mobile-panel,
+.mobile-menu-scrim {
   display: none;
-}
-
-.mobile-auth-button {
-  display: block;
-  width: 100%;
-  padding: 15px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line-soft);
-  background: transparent;
-  color: #172838;
-  text-align: left;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .site-footer {
@@ -409,6 +427,7 @@ img {
 
 @media (max-width: 820px) {
   .topbar-inner {
+    height: 34px;
     justify-content: center;
   }
 
@@ -416,8 +435,22 @@ img {
     display: none;
   }
 
+  .topbar-links {
+    gap: 4px;
+    font-size: 12.5px;
+  }
+
+  /* 상단 바 링크는 바 높이 전체를 터치 영역으로 씁니다. */
+  .topbar-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding-inline: 8px;
+  }
+
   .header-main {
-    min-height: 74px;
+    min-height: 68px;
+    gap: 16px;
   }
 
   .brand {
@@ -425,7 +458,9 @@ img {
   }
 
   .brand img {
-    width: 280px;
+    width: 272px;
+    height: auto;
+    transform: none;
   }
 
   .global-nav {
@@ -437,55 +472,159 @@ img {
     place-items: center;
   }
 
+  /* 모바일 메뉴는 헤더 아래에 겹쳐 열려 본문을 밀어내지 않습니다. */
   .mobile-panel {
-    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    display: block;
+    max-height: calc(100vh - 96px);
+    max-height: calc(100dvh - 96px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     background: #fff;
     border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    box-shadow: var(--shadow-soft);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-6px);
+    transition:
+      opacity 0.2s ease,
+      transform 0.2s ease,
+      visibility 0s linear 0.2s;
   }
 
   .mobile-panel.is-open {
-    display: block;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
   }
 
-  .mobile-panel a {
+  .mobile-menu-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
     display: block;
-    padding: 15px 0;
+    background: rgba(16, 47, 81, 0.24);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.2s ease,
+      visibility 0s linear 0.2s;
+  }
+
+  .mobile-menu-scrim.is-open {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  .mobile-panel-inner {
+    padding: 6px 0 calc(18px + env(safe-area-inset-bottom));
+  }
+
+  .mobile-nav-group {
+    padding: 14px 0 12px;
     border-bottom: 1px solid var(--line-soft);
-    color: #172838;
-    font-weight: 600;
   }
 
-  .mobile-panel a[aria-current='page'] {
+  .mobile-nav-group-title {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 1.4;
+  }
+
+  .mobile-nav-group-title.is-active {
     color: var(--navy-strong);
-    font-weight: 750;
   }
 
-  .mobile-library-group {
+  /* 하위 메뉴: 왼쪽 세로선으로 상위 그룹에 속한 항목임을 보여 줍니다. */
+  .mobile-nav-sublink {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    border-left: 2px solid var(--line-soft);
+    color: #243341;
+    font-size: 15px;
+    font-weight: 550;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      color 0.15s ease;
+  }
+
+  .mobile-nav-sublink[aria-current='page'] {
+    border-left-color: var(--navy-strong);
+    background: var(--blue-10);
+    color: var(--navy-strong);
+    font-weight: 650;
+  }
+
+  .mobile-nav-primary {
+    padding: 4px 0;
     border-bottom: 1px solid var(--line-soft);
   }
 
-  .mobile-panel .mobile-library-title {
-    display: block;
-    padding: 15px 0 7px;
+  .mobile-nav-link {
+    display: flex;
+    align-items: center;
+    min-height: 50px;
     color: #172838;
+    font-size: 16px;
+    font-weight: 650;
+  }
+
+  .mobile-nav-link[aria-current='page'] {
+    color: var(--navy-strong);
     font-weight: 700;
-    border-bottom: 0;
   }
 
-  .mobile-panel .mobile-library-title.is-active {
-    color: var(--navy-strong);
+  .mobile-nav-account {
+    display: grid;
+    gap: 6px;
+    padding-top: 16px;
   }
 
-  .mobile-panel .mobile-library-link {
-    padding: 11px 0 11px 14px;
+  .mobile-session-link,
+  .mobile-auth-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 48px;
+    border-radius: var(--radius);
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  .mobile-session-link {
+    background: var(--navy-strong);
+    color: #fff;
+  }
+
+  .mobile-auth-button {
+    padding: 0;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: #243341;
+    cursor: pointer;
+  }
+
+  .mobile-switch-account {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
     color: var(--body);
     font-size: 14px;
-  }
-
-  .mobile-panel .mobile-library-link:hover,
-  .mobile-panel .mobile-library-link[aria-current='page'] {
-    color: var(--navy-strong);
-    background: var(--blue-10);
+    font-weight: 550;
   }
 
   .footer-inner {
@@ -494,21 +633,59 @@ img {
 }
 
 @media (max-width: 560px) {
+  /* 모바일 공통 좌우 여백 16px */
   .wrap {
-    width: min(100% - 28px, var(--max));
+    width: min(100% - var(--mobile-gutter) * 2, var(--max));
   }
 
-  .topbar-links {
-    gap: 11px;
-    font-size: 12px;
+  /* 다른 계정 로그인은 모바일 메뉴 하단에서 제공합니다. */
+  .topbar-links .topbar-switch-account {
+    display: none;
+  }
+
+  .header-main {
+    min-height: 60px;
   }
 
   .brand img {
-    width: 235px;
+    width: min(232px, calc(100vw - 100px));
   }
 
+  .mobile-panel {
+    max-height: calc(100vh - 94px);
+    max-height: calc(100dvh - 94px);
+  }
+
+  .footer-inner {
+    gap: 18px;
+    padding: 28px 0 24px;
+  }
+
+  .footer-title {
+    margin-bottom: 4px;
+    font-size: 16px;
+  }
+
+  .footer-info {
+    font-size: 13px;
+  }
+
+  /* 푸터 바로가기: 두 줄 격자로 터치 영역을 넓힙니다. */
   .footer-links {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 12px;
+  }
+
+  .footer-links a {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .footer-copy {
+    font-size: 12px;
+    line-height: 1.55;
   }
 }
 
@@ -616,8 +793,8 @@ img {
 
 @media (max-width: 720px) {
   .page-container {
-    width: min(100% - 28px, 1120px);
-    padding: 42px 0 64px;
+    width: min(100% - var(--mobile-gutter) * 2, 1120px);
+    padding: 36px 0 60px;
   }
 }
 
@@ -688,41 +865,84 @@ img {
   outline-offset: 2px;
 }
 
-@media (max-width: 820px) {
-  .header-event-menu--mobile > .header-event-menu__trigger {
-    width: 100%;
-    padding: 15px 0;
-    justify-content: space-between;
-    border-bottom: 1px solid var(--line-soft);
-    color: #172838;
-    font-weight: 600;
-    text-align: left;
-  }
-
-  .header-event-menu--mobile > .header-event-menu__trigger[aria-current='page'] {
-    color: var(--navy-strong);
-  }
-
-  .header-event-menu--mobile .header-event-menu__panel {
-    left: 0;
-    right: 0;
-    transform: none;
-  }
-
-  .mobile-panel .header-event-menu__panel a {
-    padding: 10px 12px;
-    font-size: 14px;
-  }
-
-  .mobile-panel .mobile-session-link,
-  .mobile-panel .mobile-auth-button {
-    margin-top: 8px;
+@media (prefers-reduced-motion: reduce) {
+  .header-event-menu__panel,
+  .header-event-menu__chevron,
+  .mobile-menu-icon-line,
+  .mobile-panel,
+  .mobile-menu-scrim,
+  .mobile-nav-sublink {
+    transition: none;
   }
 }
 
+/* ===== 모바일·터치 공통 ===== */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* 의도하지 않은 페이지 가로 스크롤을 막습니다. clip은 스크롤 컨테이너를 만들지 않아 sticky 헤더에 영향이 없습니다. */
+body {
+  overflow-x: clip;
+}
+
+/* 본문이 짧은 화면(행사 미진행·빈 목록)에서도 footer가 화면 아래에 붙어 그 밑에 빈 띠가 생기지 않게 합니다. */
+#root:has(> .site-footer) {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+#root:has(> .site-footer) main {
+  flex: 1 0 auto;
+}
+
+/*
+ * 모바일 Safari는 16px 미만 입력창에 포커스하면 화면을 확대합니다.
+ * 화면별 입력창 규칙(13~15px)이 많아 터치 기기와 좁은 화면에서만 입력 글자를 16px로 맞춥니다.
+ */
+@media (pointer: coarse), (max-width: 560px) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']),
+  select,
+  textarea,
+  [contenteditable='true'] {
+    font-size: 16px !important;
+  }
+}
+
+/* 입력창에 포커스가 가거나 오류 위치로 이동할 때 고정 헤더에 가려지지 않게 합니다. */
+input,
+select,
+textarea {
+  scroll-margin-top: 96px;
+  scroll-margin-bottom: 24px;
+}
+
+/* 터치 기기에서는 탭한 뒤 hover 이동·강조가 남지 않도록 버튼 들림 효과를 끕니다. */
+/* 페이지 CSS가 나중에 불려도 이기도록 html:root로 우선순위를 올립니다. */
+@media (hover: none) {
+  html:root :is(.btn, .reading-log-submit):hover,
+  html:root :is(.hero-text-links, .my-record-dashboard-actions) a:hover::after {
+    transform: none;
+  }
+}
+
+a,
+button {
+  -webkit-tap-highlight-color: rgba(31, 79, 130, 0.08);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .header-event-menu__panel,
-  .header-event-menu__chevron {
-    transition: none;
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@media (max-width: 360px) {
+  :root {
+    --mobile-gutter: 16px;
   }
 }

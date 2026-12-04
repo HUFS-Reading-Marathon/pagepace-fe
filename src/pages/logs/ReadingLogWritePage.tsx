@@ -454,6 +454,7 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                         <div className="reading-log-number-input">
                           <input
                             type="number"
+                            inputMode="numeric"
                             min="1"
                             max={availablePages}
                             value={book.readPages}

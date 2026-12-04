@@ -34,13 +34,16 @@ function CourseBenefitTable({ courses }: CourseBenefitTableProps) {
           {courses.map((course) => (
             <tr key={course.name}>
               <th scope="row">{course.name}</th>
-              <td>{course.distance}</td>
-              <td>{course.pages}</td>
-              <td>{course.books}</td>
-              <td>{course.monthly}</td>
-              <td>{course.reward}</td>
-              <td>{course.loan}</td>
-              <td>{course.people}</td>
+              {/* data-label은 모바일에서 표를 코스별 카드로 보여 줄 때 항목 이름으로 씁니다. */}
+              <td data-label="목표 거리">{course.distance}</td>
+              <td data-label="목표 페이지">{course.pages}</td>
+              <td data-label="독서권수(300쪽)">{course.books}</td>
+              <td data-label="월평균 독서량">{course.monthly}</td>
+              <td data-label="상금 또는 문화상품권" className="program-table__reward">
+                {course.reward}
+              </td>
+              <td data-label="추가대출">{course.loan}</td>
+              <td data-label="인원">{course.people}</td>
             </tr>
           ))}
         </tbody>

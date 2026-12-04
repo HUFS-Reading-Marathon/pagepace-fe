@@ -633,3 +633,9 @@
 .admin-ranking .ranking-row-number small {
   font-size: 10px;
 }
+@media (max-width: 560px) {
+  .ranking-page:not(.is-admin) {
+    width: min(100% - var(--mobile-gutter) * 2, 1120px);
+    padding: 28px 0 60px;
+  }
+}
