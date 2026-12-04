@@ -10,7 +10,7 @@ import {
 } from './adminSidebarState';
 import '../styles/admin.css';
 
-/* 700px 이하에서는 사이드바가 가로 메뉴로 바뀌므로 접힘 상태를 적용하지 않습니다(admin.css와 같은 기준). */
+/* 700px 이하에서는 사이드바가 펼쳐 여는 메뉴 막대로 바뀌므로 접힘 상태를 적용하지 않습니다(admin.css와 같은 기준). */
 const SIDE_LAYOUT_QUERY = '(min-width: 701px)';
 
 function subscribeSideLayout(listener: () => void) {

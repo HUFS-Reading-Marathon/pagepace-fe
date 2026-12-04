@@ -483,6 +483,26 @@
   .notice-editor__surface .ProseMirror {
     min-height: 240px;
   }
+
+  /* 휴대폰 폭에서는 게시 화면·수정·삭제를 제목 아래 줄로 내려 제목이 좁은 칸에서 여러 줄로 꺾이지 않게 합니다. */
+  .admin-notices__list article {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .admin-notices__list article > div:first-child {
+    flex: 1 1 100%;
+  }
+
+  .admin-notices__list article > div:last-child {
+    margin-left: -8px;
+  }
+
+  .admin-notices__list article :is(a, button) {
+    min-height: 40px;
+    font-size: 13px;
+  }
 }
 
 .admin-notice-files {

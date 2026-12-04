@@ -127,6 +127,23 @@
   }
 }
 
+/* 소형 휴대폰: 상단 바 링크 네 개가 한 줄 안에 들어오도록 간격과 글자 크기만 줄입니다. */
+@media (max-width: 400px) {
+  .admin-topbar .admin-topbar__links {
+    gap: 0;
+    font-size: 12px;
+  }
+
+  .admin-topbar .admin-topbar__links a,
+  .admin-topbar__logout {
+    padding-inline: 5px;
+  }
+
+  .admin-topbar__logout svg {
+    display: none;
+  }
+}
+
 /*
  * 상단 바 한 줄: [사이드바 접기 버튼 | 가운데 정렬된 .wrap(제목·링크)].
  * 버튼을 .wrap 밖 첫 칸에 두어 화면 왼쪽 끝 가까이에 고정합니다(아이콘이 왼쪽에서 약 18px).
@@ -241,6 +258,10 @@
     width var(--admin-sidebar-duration) ease-in-out,
     flex-basis var(--admin-sidebar-duration) ease-in-out,
     visibility 0s linear 0s;
+}
+
+.admin-sidebar__mobile-toggle {
+  display: none;
 }
 
 .admin-sidebar__inner {
@@ -938,18 +959,31 @@
 }
 
 @media (max-width: 700px) {
+  /* 탭 밑줄(margin-bottom: -1px)이 1px 세로 넘침을 만들어 좁은 폭에서 스크롤 막대가 보이지 않게 합니다. */
+  .admin-page-tabs {
+    scrollbar-width: none;
+  }
+
+  .admin-page-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
   .admin-layout {
     --admin-content-inset: 18px;
   }
 
-  /* 휴대폰 폭에서는 세로 사이드바가 본문을 좁히므로 가로 스크롤 메뉴로 바꿉니다. */
+  /*
+   * 휴대폰 폭에서는 세로 사이드바 대신 상단 바 아래에 고정된 메뉴 막대를 두고,
+   * 누르면 그룹별 전체 메뉴가 본문 위로 펼쳐집니다(본문을 밀어내지 않음).
+   */
   .admin-layout__body {
     flex-direction: column;
   }
 
   .admin-sidebar {
-    position: relative;
-    top: auto;
+    position: sticky;
+    top: var(--admin-header-height);
+    z-index: 40;
     width: 100%;
     height: auto;
     flex-basis: auto;
@@ -959,68 +993,133 @@
     transition: none;
   }
 
-  .admin-sidebar__inner {
-    width: auto;
-    padding: 6px 12px;
-  }
-
   /* 사이드바 접기 버튼은 세로 사이드바가 있는 화면에서만 씁니다. */
   .admin-topbar__sidebar-toggle {
     display: none;
   }
 
-  /* 오른쪽에 메뉴가 더 있음을 알 수 있도록 끝부분을 옅게 덮습니다. */
-  .admin-sidebar::after {
+  .admin-sidebar__mobile-toggle {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 var(--admin-content-inset);
+    align-items: center;
+    gap: 10px;
+    border: 0;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .admin-sidebar__mobile-caption {
+    flex: none;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: var(--admin-fw-medium);
+  }
+
+  .admin-sidebar__mobile-current {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--navy-strong);
+    font-size: 15px;
+    font-weight: var(--admin-fw-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .admin-sidebar__mobile-chevron {
+    flex: none;
+    margin-left: auto;
+    color: var(--body);
+    transition: transform 180ms ease-out;
+  }
+
+  .admin-sidebar__mobile-toggle[aria-expanded='true'] .admin-sidebar__mobile-chevron {
+    transform: rotate(180deg);
+  }
+
+  .admin-sidebar__mobile-toggle:focus-visible {
+    outline: 3px solid rgba(31, 79, 130, 0.22);
+    outline-offset: -3px;
+  }
+
+  .admin-sidebar__inner {
     position: absolute;
-    top: 0;
+    top: 100%;
+    left: 0;
     right: 0;
-    bottom: 1px;
-    width: 32px;
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--surface));
-    content: '';
+    width: auto;
+    max-height: calc(100vh - var(--admin-header-height) - 49px);
+    max-height: calc(100dvh - var(--admin-header-height) - 49px);
+    padding: 4px var(--admin-content-inset) calc(16px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-top: 1px solid var(--line-soft);
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: var(--shadow-soft);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-4px);
+    transition:
+      opacity 0.18s ease,
+      transform 0.18s ease,
+      visibility 0s linear 0.18s;
+  }
+
+  .admin-sidebar__inner[data-mobile-open] {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+
+  /* 펼친 메뉴에서는 그룹을 모두 열어 두고, 그룹 제목은 구분용 이름으로만 씁니다. */
+  .admin-sidebar__panel {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  .admin-sidebar__panel > .admin-sidebar__panel-inner {
+    overflow: visible;
+  }
+
+  .admin-sidebar__group,
+  .admin-sidebar__section:first-child .admin-sidebar__group {
+    min-height: 32px;
+    margin: 10px 0 2px;
+    padding: 0 2px;
+    font-size: 12px;
     pointer-events: none;
   }
 
-  .admin-sidebar__menu {
-    flex-direction: row;
-    gap: 2px;
-    overflow-x: auto;
-  }
-
-  /* 가로 메뉴에서는 그룹 묶음을 풀어 모든 메뉴를 한 줄로 이어 보입니다(그룹 제목은 숨김). */
-  .admin-sidebar__section,
-  .admin-sidebar__panel,
-  .admin-sidebar__panel-inner,
-  .admin-sidebar__links {
-    display: contents;
-  }
-
-  .admin-sidebar__item {
-    flex: 0 0 auto;
-  }
-
-  .admin-sidebar__group {
+  .admin-sidebar__group-chevron {
     display: none;
   }
 
+  .admin-sidebar__links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
   .admin-sidebar__link {
-    width: auto;
-    min-height: 40px;
-    padding-inline: 10px;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    font-size: 13px;
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: 14.5px;
   }
 
   .admin-sidebar__link:hover {
     background: transparent;
   }
 
-  /* 가로 탭 메뉴에서는 아래 2px 선이 현재 위치를 알려 주는 탭 표시입니다. */
   .admin-sidebar__link--active,
   .admin-sidebar__link--active:hover {
-    border-bottom-color: var(--navy-strong);
-    background: transparent;
+    background: var(--blue-20);
   }
 
   .admin-detail-panel__head {
@@ -1043,6 +1142,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .admin-sidebar__mobile-chevron,
   .admin-sidebar,
   .admin-layout--sidebar-collapsed .admin-sidebar,
   .admin-sidebar__inner,

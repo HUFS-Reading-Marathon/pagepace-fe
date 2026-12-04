@@ -1,4 +1,4 @@
-import { useId, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { selectedEventId } from '../../utils/eventSelection';
 import { matchPath, NavLink, useLocation } from 'react-router-dom';
 
@@ -107,7 +107,8 @@ type AdminSidebarProps = {
 };
 
 function AdminSidebar({ id, hidden = false, collapsibleGroups = true }: AdminSidebarProps) {
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   const eventId = useSyncExternalStore(
     watchEventSelection,
     () => selectedEventId('admin'),
@@ -115,7 +116,33 @@ function AdminSidebar({ id, hidden = false, collapsibleGroups = true }: AdminSid
   );
   const panelIdPrefix = useId();
   const [openGroups, setOpenGroups] = useState(INITIAL_OPEN_GROUPS);
-  const activeGroup = ADMIN_MENUS.find((menu) => isMenuActive(menu, pathname))?.group;
+  const activeMenu = ADMIN_MENUS.find((menu) => isMenuActive(menu, pathname));
+  const activeGroup = activeMenu?.group;
+  // 휴대폰 폭에서는 메뉴를 접어 두고 현재 메뉴 이름만 보입니다. 연 시점의 주소에 묶어 이동하면 닫힙니다.
+  const mobileMenu = !collapsibleGroups;
+  const [mobileMenuKey, setMobileMenuKey] = useState<string | null>(null);
+  const isMobileMenuOpen = mobileMenu && mobileMenuKey === location.key;
+  const asideRef = useRef<HTMLElement>(null);
+  const mobileToggleRef = useRef<HTMLButtonElement>(null);
+  const navId = `${panelIdPrefix}nav`;
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (!asideRef.current?.contains(event.target as Node)) setMobileMenuKey(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMobileMenuKey(null);
+      mobileToggleRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [isMobileMenuOpen]);
 
   const toggleGroup = (group: AdminMenuGroup) => {
     if (group === activeGroup) {
@@ -129,8 +156,43 @@ function AdminSidebar({ id, hidden = false, collapsibleGroups = true }: AdminSid
   };
 
   return (
-    <aside id={id} className="admin-sidebar" inert={hidden}>
-      <nav className="admin-sidebar__inner" aria-label="관리자 메뉴">
+    <aside ref={asideRef} id={id} className="admin-sidebar" inert={hidden}>
+      {mobileMenu && (
+        <button
+          ref={mobileToggleRef}
+          type="button"
+          className="admin-sidebar__mobile-toggle"
+          aria-expanded={isMobileMenuOpen}
+          aria-controls={navId}
+          onClick={() => setMobileMenuKey(isMobileMenuOpen ? null : location.key)}
+        >
+          <span className="admin-sidebar__mobile-caption">관리자 메뉴</span>
+          <span className="admin-sidebar__mobile-current">{activeMenu?.label ?? '메뉴 선택'}</span>
+          <svg
+            className="admin-sidebar__mobile-chevron"
+            width="12"
+            height="12"
+            viewBox="0 0 12 12"
+            aria-hidden="true"
+          >
+            <path
+              d="m3 4.5 3 3 3-3"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.5"
+            />
+          </svg>
+        </button>
+      )}
+      <nav
+        id={mobileMenu ? navId : undefined}
+        className="admin-sidebar__inner"
+        aria-label="관리자 메뉴"
+        data-mobile-open={isMobileMenuOpen || undefined}
+        inert={mobileMenu && !isMobileMenuOpen}
+      >
         <ul className="admin-sidebar__menu">
           {ADMIN_MENU_GROUPS.map(({ group, menus }, groupIndex) => {
             const isGroupOpen = openGroups[group] || activeGroup === group;

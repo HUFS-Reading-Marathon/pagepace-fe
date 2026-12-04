@@ -1078,6 +1078,7 @@
   display: flex;
   width: min(720px, 100%);
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   flex-direction: column;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1255,8 +1256,28 @@
     gap: 10px;
   }
 
+  /* 휴대폰 폭에서는 상단 바 아래 관리자 메뉴 막대(48px + 테두리)까지 피해서 고정합니다. */
+  .admin-event-settings__action-bar.is-editing {
+    top: calc(var(--admin-header-height, 45px) + 49px);
+  }
+
   .admin-event-settings__action-bar .admin-event-settings__event-actions {
     width: 100%;
     justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* 편집 중 고정 바: 취소와 저장을 화면 안에 함께 둡니다(저장 버튼의 전체 폭 규칙이 취소를 밀어내지 않도록). */
+  .admin-event-settings__action-bar .admin-event-settings__event-actions > button {
+    flex: 0 0 auto;
+    min-height: 44px;
+  }
+
+  .admin-event-settings__action-bar
+    .admin-event-settings__event-actions
+    > .admin-event-settings__save-button {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
   }
 }
