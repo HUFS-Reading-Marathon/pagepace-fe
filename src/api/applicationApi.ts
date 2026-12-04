@@ -26,7 +26,7 @@ export type CreateApplicationRequest = {
   department: string;
   college?: string;
   grade?: string;
-  gender?: string;
+  gender: '여' | '남';
 };
 
 export type CreateApplicationResponse = {

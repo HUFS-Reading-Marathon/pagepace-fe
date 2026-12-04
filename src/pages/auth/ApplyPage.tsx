@@ -239,6 +239,7 @@ function ApplyPage() {
   const handleAffiliationChange = (nextAffiliation: AffiliationType) => {
     setAffiliation(nextAffiliation);
     setDepartment('');
+    setGrade('');
   };
 
   const resetEmailVerification = () => {
@@ -383,6 +384,19 @@ function ApplyPage() {
       return;
     }
 
+    if (
+      affiliation === 'undergraduate' &&
+      !UNDERGRADUATE_GRADE_OPTIONS.some(({ value }) => value === grade)
+    ) {
+      setErrorMessage('학년을 선택해 주세요.');
+      return;
+    }
+
+    if (gender !== '여' && gender !== '남') {
+      setErrorMessage('성별을 선택해 주세요.');
+      return;
+    }
+
     if (!EMAIL_PATTERN.test(normalizedEmail)) {
       setErrorMessage('학교 이메일을 정확히 입력해 주세요.');
       return;
@@ -436,8 +450,8 @@ function ApplyPage() {
         department: department.trim(),
         college:
           affiliation === 'undergraduate' ? findDepartmentGroup(department)?.label : undefined,
-        grade: affiliation === 'undergraduate' && grade ? grade : undefined,
-        gender: gender || undefined,
+        grade: affiliation === 'undergraduate' ? grade : undefined,
+        gender,
       });
       navigate('/apply/pending', {
         state: { email: normalizedEmail, eventId: currentEvent.eventId },
@@ -543,7 +557,7 @@ function ApplyPage() {
                     />
                   </div>
                   <div className="apply-field">
-                    <label htmlFor="studentNumber">학번/사번</label>
+                    <label htmlFor="studentNumber">학번/사번 (필수)</label>
                     <input
                       id="studentNumber"
                       type="text"
@@ -552,6 +566,8 @@ function ApplyPage() {
                       placeholder="학번 또는 사번"
                       autoComplete="username"
                       aria-describedby="studentNumber-help"
+                      minLength={4}
+                      required
                     />
                     <p id="studentNumber-help" className="apply-help">
                       입력한 학번/사번은 로그인 아이디로 사용됩니다.
@@ -738,9 +754,16 @@ function ApplyPage() {
                   />
                   {affiliation === 'undergraduate' && (
                     <label className="apply-field">
-                      학년 (선택)
-                      <select value={grade} onChange={(e) => setGrade(e.target.value)}>
-                        <option value="">선택하지 않음</option>
+                      학년 (필수)
+                      <select
+                        id="grade"
+                        value={grade}
+                        onChange={(e) => setGrade(e.target.value)}
+                        required
+                      >
+                        <option value="" disabled>
+                          학년 선택
+                        </option>
                         {UNDERGRADUATE_GRADE_OPTIONS.map(({ value, label }) => (
                           <option key={value} value={value}>
                             {label}
@@ -750,16 +773,20 @@ function ApplyPage() {
                     </label>
                   )}
                   <label className="apply-field">
-                    성별 (선택)
-                    <select value={gender} onChange={(e) => setGender(e.target.value)}>
-                      <option value="">선택하지 않음</option>
+                    성별 (필수)
+                    <select
+                      id="gender"
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value)}
+                      required
+                    >
+                      <option value="" disabled>
+                        성별 선택
+                      </option>
                       <option value="여">여</option>
                       <option value="남">남</option>
                     </select>
                   </label>
-                  <p className="apply-help">
-                    학년과 성별은 도서관 결과 보고에 사용되는 선택 항목입니다.
-                  </p>
                   <p className="apply-help">목록에 없는 소속은 도서관 담당자에게 문의해 주세요.</p>
                 </div>
               </div>

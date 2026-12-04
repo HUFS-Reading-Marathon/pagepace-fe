@@ -22,11 +22,13 @@ describe('이메일 인증을 사용하는 폼의 API 계약', () => {
       phone: '01000000000',
       affiliationType: 'STAFF',
       department: '도서관',
+      gender: '여',
       privacyConsentVersion: 'application-v1',
       verificationToken: token,
     });
     expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toMatchObject({
       email,
+      gender: '여',
       verificationToken: 'test-proof',
       privacyConsentVersion: 'application-v1',
     });

@@ -133,6 +133,22 @@ describe('참가신청 화면 구조', () => {
     );
   });
 
+  it('학번과 성별, 기본 소속인 학부생의 학년을 필수로 표시하고 본인이 선택하게 한다', () => {
+    expect(html).toContain('<label for="studentNumber">학번/사번 (필수)</label>');
+    expect(html).not.toContain('도서관 결과 보고');
+    expect(html).toMatch(/<input id="studentNumber"[^>]*minLength="4"[^>]*required=""/);
+    for (const [id, label] of [
+      ['grade', '학년'],
+      ['gender', '성별'],
+    ]) {
+      expect(html).toContain(label + ' (필수)');
+      expect(html).toContain('<select id="' + id + '" required="">');
+      expect(html).toContain(
+        '<option value="" disabled="" selected="">' + label + ' 선택</option>',
+      );
+    }
+  });
+
   it('개인정보 동의 체크박스와 참가신청 버튼을 유지한다', () => {
     expect(html).toContain('type="checkbox"');
     expect(html).toContain('개인정보 수집 및 이용에');
