@@ -48,6 +48,21 @@ describe('참가자 수정 창의 소속 항목', () => {
     }
   });
 
+  it('학년과 성별이 없는 기존 신청자의 수정 창에서도 두 값을 선택할 수 있다', () => {
+    const form = render({
+      participationId: null,
+      participationStatus: null,
+      applicationStatus: 'APPLIED',
+      grade: null,
+      gender: null,
+    });
+    for (const label of ['학년', '성별']) {
+      expect(form).toMatch(
+        new RegExp('>' + label + '</label><button[^>]*role="combobox"[^>]*>미입력</button>'),
+      );
+    }
+  });
+
   it.each(['PROFESSOR', 'STAFF', 'GRADUATE', 'OTHER'] as const)(
     '%s 신분에는 기존 단과대·학년 값이 있어도 학과·부서만 표시한다',
     (affiliationType) => {
