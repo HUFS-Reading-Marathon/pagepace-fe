@@ -615,3 +615,65 @@ th[aria-sort='descending'] .sort-mark::after {
     justify-content: center;
   }
 }
+
+/* 등록일 다음 '이력조회' 열과, 버튼으로 여는 참가자 이력 창 */
+.roster-table .roster-history-cell {
+  padding: 0 8px;
+  text-align: center;
+}
+.roster-history-open {
+  display: inline-flex;
+  min-height: 28px;
+  padding: 2px 9px;
+  align-items: center;
+  border: 1px solid #c4d1dd;
+  border-radius: 4px;
+  background: #fff;
+  color: var(--navy-strong);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.roster-history-open:hover:not(:disabled) {
+  border-color: #7e9cb6;
+  background: #eef4f9;
+}
+.roster-history {
+  width: min(1240px, calc(100vw - 32px));
+}
+/* 이력 모달은 왼쪽 메뉴와 상단 머리글을 덮지 않도록 본문 영역 안에 둡니다(메뉴를 접으면 그만큼 넓어짐). */
+@media (min-width: 701px) {
+  .roster-history {
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - var(--admin-header-height) - 40px);
+    margin: calc(var(--admin-header-height) + 20px) 24px auto
+      calc(var(--admin-sidebar-width) + 24px);
+  }
+  .admin-layout--sidebar-collapsed .roster-history {
+    margin-left: 24px;
+  }
+}
+.roster-history header p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.roster-history-body {
+  padding: 16px 18px 20px;
+}
+/* 상세 창 기본 정보(dl) 행 스타일이 이력 요약 칸에 적용되지 않도록 합니다. */
+.roster-history .activity-summary {
+  margin: 0;
+}
+.roster-history .activity-summary div {
+  display: block;
+  padding: 10px 14px;
+  border-bottom: 0;
+}
+.roster-history .activity-summary dd {
+  margin: 3px 0 0;
+  white-space: normal;
+}

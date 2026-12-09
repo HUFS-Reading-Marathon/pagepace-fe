@@ -15,12 +15,15 @@ import {
 } from '../../../utils/participantRoster';
 
 const columns = Object.keys(ROSTER_COLUMNS) as RosterColumn[];
+/** 등록일 다음의 '이력조회' 버튼 열(정렬·너비 조절 대상 아님) */
+const HISTORY_WIDTH = 88;
 type Props = {
   rows: NumberedRow[];
   selected: number | null;
   onSelect: (id: number | null) => void;
   detailHref: (row: NumberedRow) => string;
   onOpen: (row: NumberedRow) => void;
+  onHistory: (row: NumberedRow) => void;
   sort: RosterSort;
   onSort: (column: RosterSort['column']) => void;
   busy: boolean;
@@ -34,6 +37,7 @@ export default function ParticipantTable({
   onSelect,
   detailHref,
   onOpen,
+  onHistory,
   sort,
   onSort,
   busy,
@@ -42,9 +46,10 @@ export default function ParticipantTable({
 }: Props) {
   const { container, viewport, custom, resize, resetWidth } = useColumnSizing<RosterColumn>();
   const { table, fitText } = useTableCellText(!message && rows.length > 0);
-  const defaults = defaultColumnWidths(viewport);
+  const defaults = defaultColumnWidths(viewport - HISTORY_WIDTH);
   const widths = { ...defaults, ...custom };
-  const tableWidth = CHECK_WIDTH + columns.reduce((total, key) => total + widths[key], 0);
+  const tableWidth =
+    CHECK_WIDTH + HISTORY_WIDTH + columns.reduce((total, key) => total + widths[key], 0);
   return (
     <div
       ref={container}
@@ -60,6 +65,7 @@ export default function ParticipantTable({
           {columns.map((key) => (
             <col key={key} style={{ width: widths[key] }} />
           ))}
+          <col style={{ width: HISTORY_WIDTH }} />
         </colgroup>
         <thead>
           <tr>
@@ -89,12 +95,15 @@ export default function ParticipantTable({
                 </th>
               );
             })}
+            <th scope="col" className="roster-history-cell">
+              이력
+            </th>
           </tr>
         </thead>
         <tbody>
           {message ? (
             <tr>
-              <td colSpan={columns.length + 1} className="roster-empty">
+              <td colSpan={columns.length + 2} className="roster-empty">
                 {initialLoading ? <ContentSkeleton variant="table" label={message} /> : message}
               </td>
             </tr>
@@ -154,6 +163,18 @@ export default function ParticipantTable({
                       </td>
                     );
                   })}
+                  <td className="roster-history-cell">
+                    {row.participationId && (
+                      <button
+                        type="button"
+                        className="roster-history-open"
+                        disabled={busy}
+                        onClick={() => onHistory(row)}
+                      >
+                        이력조회
+                      </button>
+                    )}
+                  </td>
                 </tr>
               );
             })
