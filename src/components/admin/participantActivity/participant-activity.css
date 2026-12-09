@@ -1,0 +1,144 @@
+/* 참가자 한 명의 독서 기록(요약 + 책별 독서일지). 참가자별 기록 화면과 참가자 상세 창이 함께 씁니다. */
+.participant-activity {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.activity-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.activity-summary div {
+  min-width: 0;
+  padding: 10px 14px;
+  border-left: 1px solid var(--line-soft);
+}
+.activity-summary div:first-child {
+  border-left: 0;
+}
+.activity-summary dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.activity-summary dd {
+  display: grid;
+  gap: 2px;
+  margin: 3px 0 0;
+}
+.activity-summary strong {
+  color: var(--navy-deep);
+  font-size: 17px;
+  font-weight: var(--admin-fw-bold);
+  letter-spacing: -0.02em;
+}
+.activity-summary small {
+  color: var(--body);
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+
+/* 이력 표: 참가자 명단 표(roster-table)의 열 조절·정렬 모양을 쓰고, 병합한 칸이 보이도록 세로선을 둡니다. */
+.activity-scroll {
+  border-top-width: 1px;
+}
+.activity-table {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.activity-table :is(th, td) {
+  border-right: 1px solid #e0e6eb;
+}
+.activity-table :is(th, td):last-child {
+  border-right: 0;
+}
+.activity-table tbody {
+  border-top: 2px solid #bac6d2;
+}
+.activity-table tbody:first-of-type {
+  border-top: 0;
+}
+.activity-table tbody th,
+.activity-table tbody td[rowspan] {
+  height: auto;
+  overflow: hidden;
+  border-bottom: 1px solid #e0e6eb;
+  background: #f8fafb;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.activity-table tbody th {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: var(--admin-fw-semibold);
+}
+.activity-table td {
+  height: 38px;
+}
+.activity-table :is(th, td):is([data-column='approved'], [data-column='pages']) {
+  text-align: right;
+}
+.activity-table td[data-column='review'] {
+  color: #8b551d;
+  font-weight: var(--admin-fw-semibold);
+}
+.activity-table td[data-column='review'][data-approved] {
+  color: var(--green);
+}
+.activity-table td[data-column='submittedAt'] {
+  color: #46596c;
+}
+.activity-table td[data-column='status'] {
+  font-weight: var(--admin-fw-semibold);
+}
+.activity-table td[data-status='APPROVED'] {
+  color: var(--green);
+}
+.activity-table td[data-status='SUBMITTED'] {
+  color: var(--navy-strong);
+}
+.activity-table td[data-status='REJECTED'] {
+  color: #9f3030;
+}
+
+.activity-empty,
+.activity-error {
+  margin: 0;
+  padding: 22px 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.activity-error {
+  color: #973d3d;
+}
+.activity-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--navy-strong);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.activity-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+  .activity-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .activity-summary div:nth-child(n + 3) {
+    border-top: 1px solid var(--line-soft);
+  }
+  .activity-summary div:nth-child(3) {
+    border-left: 0;
+  }
+}

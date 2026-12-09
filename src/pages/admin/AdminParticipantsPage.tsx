@@ -15,6 +15,7 @@ import type { AdminEvent, AdminCourse } from '../../types/adminEvent';
 import ParticipantDetailDialog from '../../components/admin/participants/ParticipantDetailDialog';
 import ParticipantDeleteDialog from '../../components/admin/participants/ParticipantDeleteDialog';
 import ParticipantEditor from '../../components/admin/participants/ParticipantEditor';
+import ParticipantHistoryDialog from '../../components/admin/participants/ParticipantHistoryDialog';
 import ParticipantFilters from '../../components/admin/participants/ParticipantFilters';
 import {
   DEFAULT_FILTERS,
@@ -65,6 +66,7 @@ function Registry({
   const [sort, setSort] = useState<RosterSort>(DEFAULT_SORT);
   const [editRow, setEditRow] = useState<RosterRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RosterRow | null>(null);
+  const [history, setHistory] = useState<(RosterRow & { participationId: number }) | null>(null);
   const [downloading, setDownloading] = useState(false);
   useEffect(() => {
     let current = true;
@@ -334,6 +336,9 @@ function Registry({
           onSelect={setSelected}
           detailHref={(row) => `?${detailParams(row)}`}
           onOpen={setDetail}
+          onHistory={(row) => {
+            if (row.participationId) setHistory({ ...row, participationId: row.participationId });
+          }}
           busy={!ready}
           sort={sort}
           onSort={changeSort}
@@ -438,6 +443,13 @@ function Registry({
               : undefined
           }
           onSaved={saved}
+        />
+      )}
+      {history && (
+        <ParticipantHistoryDialog
+          key={history.participationId}
+          row={history}
+          onClose={() => setHistory(null)}
         />
       )}
       {editor && (
