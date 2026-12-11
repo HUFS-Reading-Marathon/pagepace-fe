@@ -2297,3 +2297,92 @@
     padding: 16px;
   }
 }
+
+/* 세트(다권본) 자료: 서지 한 줄 아래에 권별 선택 목록을 둡니다. */
+.reading-book-search-set-head {
+  cursor: default;
+}
+
+.reading-book-search-set-head:hover {
+  background: #ffffff;
+}
+
+.reading-book-search-volumes {
+  margin: 0;
+  padding: 0 15px 12px 87px;
+  list-style: none;
+  border-bottom: 1px solid #edf2f7;
+}
+
+.reading-book-search-volumes li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reading-book-search-volumes button {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 9px 12px;
+  border: 1px solid #dbe4ed;
+  border-radius: 4px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reading-book-search-volumes button:hover,
+.reading-book-search-volumes button:focus-visible {
+  border-color: #1f4f82;
+  background: #f4f8fc;
+  outline: none;
+}
+
+.reading-book-search-volumes button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.reading-book-search-volumes strong {
+  color: #1f4f82;
+}
+
+.reading-book-search-volumes small {
+  color: #5b6b7c;
+  font-size: 12px;
+}
+
+.reading-book-search-volumes .reading-book-search-inquiry {
+  margin-top: 6px;
+  white-space: nowrap;
+}
+
+.reading-book-ebook-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border: 1px solid #c8d9ea;
+  border-radius: 3px;
+  color: #1f4f82;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  vertical-align: 2px;
+}
+
+.reading-book-ebook-pages {
+  margin-top: 10px;
+}
+
+@media (max-width: 720px) {
+  .reading-book-search-volumes {
+    padding-left: 15px;
+  }
+}

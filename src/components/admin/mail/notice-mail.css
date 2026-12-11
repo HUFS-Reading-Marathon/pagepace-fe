@@ -1,0 +1,56 @@
+/* 안내 메일 상태 줄과 "이메일로도 알리기" 선택지 (문의 답변·서평 미승인·독서일지 반려 공통) */
+.notice-mail-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--blue-10);
+  font-size: 13px;
+}
+
+.notice-mail-line__state {
+  flex: 1;
+  min-width: 200px;
+  color: var(--body);
+}
+
+.notice-mail-line__state[data-status='SENT'] {
+  color: var(--navy-strong);
+  font-weight: var(--admin-fw-semibold);
+}
+
+.notice-mail-line__state[data-status='FAILED'],
+.notice-mail-line__error {
+  color: #9f3030;
+  font-weight: var(--admin-fw-semibold);
+}
+
+.notice-mail-line .admin-button {
+  min-height: 30px;
+  font-size: 13px;
+}
+
+.notice-mail-line__error {
+  flex-basis: 100%;
+}
+
+.notice-mail-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: var(--admin-fw-medium);
+  cursor: pointer;
+}
+
+.notice-mail-toggle input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--navy-strong);
+}

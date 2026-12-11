@@ -8,6 +8,7 @@ import type { BookSearchResult } from '../../../types/book';
 import { formatKoDateTime24 } from '../../../utils/date';
 import BookCover from '../../logs/BookCover';
 import ReadingLogRejectForm from './ReadingLogRejectForm';
+import NoticeMailLine from '../mail/NoticeMailLine';
 import './reading-log-review.css';
 
 const LIBRARY_CATALOG = 'https://lib.hufs.ac.kr/global/search/i-discovery';
@@ -157,7 +158,12 @@ function SubmittedBook({
         </div>
         <div>
           <dt>책 전체</dt>
-          <dd>{book.totalBookPages.toLocaleString('ko-KR')}쪽</dd>
+          <dd>
+            {book.totalBookPages.toLocaleString('ko-KR')}쪽
+            {book.ebook && (
+              <small className="log-review__self-reported"> 전자책 · 참가자 입력</small>
+            )}
+          </dd>
         </div>
         {book.reviewVerified !== undefined && (
           <div>
@@ -189,7 +195,7 @@ export default function ReadingLogReviewPanel({
   actionError?: string;
   readOnly?: boolean;
   onApprove: () => Promise<boolean>;
-  onReject: (reason: string) => Promise<boolean>;
+  onReject: (reason: string, notify: boolean) => Promise<boolean>;
   onRejectDraftChange?: (dirty: boolean) => void;
 }) {
   const [rejecting, setRejecting] = useState(false);
@@ -238,6 +244,9 @@ export default function ReadingLogReviewPanel({
             </div>
           )}
         </dl>
+      )}
+      {log.status === 'REJECTED' && (
+        <NoticeMailLine kind="READING_LOG_REJECTION" targetId={log.readingLogId} />
       )}
       {actionError && (
         <p className="log-review__error" role="alert">

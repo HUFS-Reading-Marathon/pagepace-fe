@@ -20,7 +20,7 @@ import {
   getReviewTargetBooks,
   updateReadingLog,
 } from '../../api/readingLogApi';
-import type { BookSearchResult } from '../../types/book';
+import { bookIdentityKey, sameBook, type BookSearchResult } from '../../types/book';
 import type { MyParticipation } from '../../types/participation';
 import type { ParticipantBook, ReadingLog, ReviewTargetBook } from '../../types/readingLog';
 import { formatPreciseDistance, getProgressPercent, getCreditedPages } from '../../utils/reading';
@@ -44,8 +44,11 @@ type BookEntry = {
 const entrySnapshot = (books: Pick<BookEntry, 'selectedBook' | 'readPages'>[]) =>
   JSON.stringify(
     books
-      .map((book) => [book.selectedBook?.libraryBookId ?? null, book.readPages.trim()])
-      .filter(([libraryBookId, readPages]) => libraryBookId !== null || readPages),
+      .map((book) => [
+        book.selectedBook ? bookIdentityKey(book.selectedBook) : null,
+        book.readPages.trim(),
+      ])
+      .filter(([bookKey, readPages]) => bookKey !== null || readPages),
   );
 
 const createBookEntry = (): BookEntry => ({
@@ -109,7 +112,10 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
         setSavedSnapshot(
           entrySnapshot(
             editingLog.books.map((savedBook) => ({
-              selectedBook: { libraryBookId: savedBook.libraryBookId } as BookSearchResult,
+              selectedBook: {
+                libraryBookId: savedBook.libraryBookId,
+                volume: savedBook.volume,
+              } as BookSearchResult,
               readPages: String(savedBook.readPages),
             })),
           ),
@@ -129,6 +135,8 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
               callNo: savedBook.callNo,
               libraries: [],
               thumbnailUrl: savedBook.coverImageUrl,
+              volume: savedBook.volume ?? null,
+              ebook: !!savedBook.ebook,
             },
           })),
         );
@@ -199,11 +207,12 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
       callNo: currentReadingBook.callNo,
       libraries: [],
       thumbnailUrl: currentReadingBook.coverImageUrl,
+      volume: currentReadingBook.volume ?? null,
+      ebook: !!currentReadingBook.ebook,
     };
 
     setBooks((current) => {
-      if (current.some((book) => book.selectedBook?.libraryBookId === selectedBook.libraryBookId))
-        return current;
+      if (current.some((book) => sameBook(book.selectedBook, selectedBook))) return current;
       const emptyBook = current.find((book) => !book.selectedBook && !book.query.trim());
       if (emptyBook) {
         return current.map((book) =>
@@ -252,6 +261,8 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
           callNo: book.selectedBook!.callNo,
           totalBookPages: book.selectedBook!.pageCount!,
           readPages: Number(book.readPages),
+          volume: book.selectedBook!.volume ?? null,
+          ebook: !!book.selectedBook!.ebook,
         })),
       };
       const saved = editingLogId
@@ -367,13 +378,9 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                   type="button"
                   className="reading-current-book-load"
                   onClick={loadCurrentReadingBook}
-                  disabled={books.some(
-                    (book) => book.selectedBook?.libraryBookId === currentReadingBook.libraryBookId,
-                  )}
+                  disabled={books.some((book) => sameBook(book.selectedBook, currentReadingBook))}
                 >
-                  {books.some(
-                    (book) => book.selectedBook?.libraryBookId === currentReadingBook.libraryBookId,
-                  )
+                  {books.some((book) => sameBook(book.selectedBook, currentReadingBook))
                     ? '불러옴'
                     : '읽던 책 불러오기'}
                 </button>
@@ -393,8 +400,7 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
               {books.map((book, index) => {
                 const totalPages = book.selectedBook?.pageCount ?? 0;
                 const matchedCurrentBook =
-                  !editingLogId &&
-                  currentReadingBook?.libraryBookId === book.selectedBook?.libraryBookId
+                  !editingLogId && sameBook(currentReadingBook, book.selectedBook)
                     ? currentReadingBook
                     : null;
                 const otherBooksPages = books.reduce(
@@ -494,10 +500,42 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                             {book.selectedBook.author || '저자 미상'}
                             {book.selectedBook.publisher ? ` · ${book.selectedBook.publisher}` : ''}
                           </p>
+                          {book.selectedBook.ebook && !matchedCurrentBook && (
+                            <label className="reading-log-field reading-book-ebook-pages">
+                              <span>
+                                전자책 전체 쪽수 <em>*</em>
+                              </span>
+                              <div className="reading-log-number-input">
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min="1"
+                                  value={book.selectedBook.pageCount ?? ''}
+                                  onChange={(event) =>
+                                    updateBook(book.id, {
+                                      selectedBook: {
+                                        ...book.selectedBook!,
+                                        pageCount: Number(event.target.value) || null,
+                                      },
+                                    })
+                                  }
+                                  placeholder="뷰어의 마지막 쪽"
+                                />
+                                <span>쪽</span>
+                              </div>
+                              <small>
+                                전자책 뷰어에 표시된 전체 쪽수를 적어 주세요. 관리자가 승인할 때
+                                확인합니다.
+                              </small>
+                            </label>
+                          )}
                           <dl>
                             <div>
                               <dt>전체 페이지</dt>
-                              <dd>{totalPages.toLocaleString()}쪽</dd>
+                              <dd>
+                                {totalPages ? `${totalPages.toLocaleString()}쪽` : '입력 필요'}
+                                {book.selectedBook.ebook ? ' · 전자책' : ''}
+                              </dd>
                             </div>
                             {matchedCurrentBook && (
                               <div>

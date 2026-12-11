@@ -1,6 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { getApiErrorMessage } from '../../api/apiClient';
+import { Link } from 'react-router-dom';
 import { saveAnswer, type Inquiry } from '../../api/inquiryApi';
+import { sendNoticeMail } from '../../api/noticeMailApi';
+import NoticeMailLine from '../../components/admin/mail/NoticeMailLine';
+import NoticeMailToggle from '../../components/admin/mail/NoticeMailToggle';
 import { formatKoDateTime24 } from '../../utils/date';
 
 import InquiryBookDetails from './InquiryBookDetails';
@@ -27,6 +31,8 @@ export default function InquiryAnswerEditor({ item, saved, close }: Props) {
   const [error, setError] = useState('');
   const lock = useRef(false);
   const editing = !!item.answer;
+  // 처음 답변할 때는 알림 메일을 기본으로 보내고, 수정할 때는 고를 때만 보냅니다.
+  const [notify, setNotify] = useState(!editing);
   const dirty = content.trim() !== initial.trim();
 
   // 작성 중에 새로고침하거나 창을 닫으면 브라우저 확인 창을 띄웁니다.
@@ -51,7 +57,19 @@ export default function InquiryAnswerEditor({ item, saved, close }: Props) {
     setError('');
     try {
       await saveAnswer(item, content);
-      saved(editing ? '답변을 수정했습니다.' : '답변을 등록했습니다.');
+      const done = editing ? '답변을 수정했습니다.' : '답변을 등록했습니다.';
+      if (!notify) {
+        saved(done);
+        return;
+      }
+      try {
+        await sendNoticeMail('INQUIRY_ANSWER', item.id);
+        saved(`${done} 작성자에게 답변 등록 안내 메일을 보냅니다.`);
+      } catch (mailError) {
+        saved(
+          `${done} 안내 메일은 요청하지 못했습니다(${getApiErrorMessage(mailError, '메일 오류')}). 답변 화면에서 다시 보낼 수 있습니다.`,
+        );
+      }
     } catch (err) {
       setError(getApiErrorMessage(err, '답변을 저장하지 못했습니다.'));
     } finally {
@@ -85,7 +103,25 @@ export default function InquiryAnswerEditor({ item, saved, close }: Props) {
           </p>
         </header>
 
+        {item.answer && item.kind === 'QUESTION' && (
+          <NoticeMailLine kind="INQUIRY_ANSWER" targetId={item.id} />
+        )}
         <InquiryBookDetails book={item.book} />
+        {item.book && item.authorStudentNo && (
+          <p className="qa-reply__register">
+            확인한 독서 기록이 있으면{' '}
+            <Link
+              to={`/admin/logs?${new URLSearchParams({
+                register: '1',
+                studentNo: item.authorStudentNo,
+                book: item.book.title,
+                reason: `문의 #${item.id}: ${item.title}`,
+              })}`}
+            >
+              이 참가자의 독서일지 직접 등록 →
+            </Link>
+          </p>
+        )}
         <div className="qa-reply__question">{item.content}</div>
 
         <form className="qa-reply__form" onSubmit={submit}>
@@ -107,6 +143,12 @@ export default function InquiryAnswerEditor({ item, saved, close }: Props) {
             </p>
           )}
           <div className="qa-reply__actions">
+            <NoticeMailToggle
+              checked={notify}
+              disabled={busy}
+              label="답변 등록 사실을 작성자에게 이메일로 알리기"
+              onChange={setNotify}
+            />
             <button type="button" className="admin-button" disabled={busy} onClick={leave}>
               취소
             </button>

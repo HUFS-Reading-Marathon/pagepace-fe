@@ -331,6 +331,23 @@
   justify-content: flex-end;
   gap: 8px;
 }
+/* 알림 메일 선택지는 왼쪽, 취소·등록 버튼은 오른쪽 */
+.qa-reply__actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.qa-reply__actions .notice-mail-toggle {
+  margin-right: auto;
+}
+.qa-reply__register {
+  margin: 10px 0 0;
+  color: var(--body);
+  font-size: 13px;
+}
+.qa-reply__register a {
+  color: var(--navy-strong);
+  font-weight: var(--admin-fw-semibold);
+}
 @media (max-width: 700px) {
   /* 검색창과 검색 버튼을 한 줄에 둡니다. */
   .admin-page.qa-board:not(.qa-board--faq) .qa-search {

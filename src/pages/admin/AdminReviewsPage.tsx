@@ -37,6 +37,8 @@ import {
 } from '../../api/adminReadingLogApi';
 import { canVerifyReview } from '../../types/adminReviewImport';
 import { cancelReviewRejection, rejectReviewTarget } from '../../api/reviewRejectionApi';
+import { sendNoticeMail } from '../../api/noticeMailApi';
+import NoticeMailLine from '../../components/admin/mail/NoticeMailLine';
 import ReviewRejectionForm from '../../components/admin/reviews/ReviewRejectionForm';
 import { METERS_PER_PAGE } from '../../constants/reading';
 import type { AdminEvent } from '../../types/adminEvent';
@@ -459,7 +461,7 @@ function AdminReviews({
   };
 
   /** 미승인: 사유를 참가자에게 안내하고, 이 대상은 확인 대기에서 미승인으로 옮겨 갑니다. */
-  const reject = async (target: AdminReviewTarget, reason: string) => {
+  const reject = async (target: AdminReviewTarget, reason: string, notify: boolean) => {
     if (eventId === null || eventLocked || manualBusy.current) return;
     manualBusy.current = true;
     const beforeIds = visibleTargets.map((item) => item.participantBookId);
@@ -467,8 +469,15 @@ function AdminReviews({
     setActionError('');
     setFeedbackMessage('');
     setDetailFeedback(null);
+    let mailNote = '';
     try {
-      await rejectReviewTarget(target.participantBookId, reason);
+      const rejection = await rejectReviewTarget(target.participantBookId, reason);
+      if (notify) {
+        mailNote = await sendNoticeMail('REVIEW_REJECTION', rejection.id).then(
+          () => ' 안내 메일도 보냅니다.',
+          () => ' 안내 메일은 요청하지 못했습니다. 미승인 기록에서 다시 보내 주세요.',
+        );
+      }
     } catch (requestError) {
       setActionError(getApiErrorMessage(requestError, '미승인 처리에 실패했습니다.'));
       manualBusy.current = false;
@@ -479,7 +488,7 @@ function AdminReviews({
     setEvidence(EMPTY_EVIDENCE);
     await finishAndAdvance(
       target,
-      `${target.userName} 님에게 “${target.bookTitle}” 서평의 미승인 사유를 안내했습니다.`,
+      `${target.userName} 님에게 “${target.bookTitle}” 서평의 미승인 사유를 안내했습니다.${mailNote}`,
       beforeIds,
     );
   };
@@ -556,6 +565,7 @@ function AdminReviews({
                   {formatKoDateTime24(activeTarget.rejection.rejectedAt)} · 참가자의 나의 현황에
                   안내 중
                 </small>
+                <NoticeMailLine kind="REVIEW_REJECTION" targetId={activeTarget.rejection.id} />
                 {!eventLocked && (
                   <button
                     type="button"
@@ -650,7 +660,7 @@ function AdminReviews({
               idPrefix={`reviewTarget${activeTarget.participantBookId}`}
               busy={verifyingId !== null || importBusy}
               onCancel={() => setRejectingId(null)}
-              onSubmit={(reason) => reject(activeTarget, reason)}
+              onSubmit={(reason, notify) => reject(activeTarget, reason, notify)}
             />
           )}
 

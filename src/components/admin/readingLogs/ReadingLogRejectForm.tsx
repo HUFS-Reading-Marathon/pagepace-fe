@@ -1,10 +1,12 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { READING_LOG_REJECTION_REASONS } from '../../../types/adminReadingLog';
+import NoticeMailToggle from '../mail/NoticeMailToggle';
 
 type Props = {
   recommendedReasons: string[];
   isProcessing: boolean;
-  onSubmit: (reason: string) => Promise<boolean>;
+  /** notify: 반려 뒤 참가자에게 안내 메일도 보냅니다. */
+  onSubmit: (reason: string, notify: boolean) => Promise<boolean>;
   onSuccess: () => void;
   onBack: () => void;
   /** 반려 사유를 입력하는 중인지 알립니다. 다른 일지로 옮길 때 입력 손실을 막는 데 씁니다. */
@@ -23,6 +25,7 @@ export default function ReadingLogRejectForm({
   const input = useRef<HTMLTextAreaElement>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  const [notify, setNotify] = useState(true);
   const options = [...new Set([...recommendedReasons, ...READING_LOG_REJECTION_REASONS])].filter(
     (value) => value.trim() && value !== '기타',
   );
@@ -45,7 +48,7 @@ export default function ReadingLogRejectForm({
       input.current?.focus();
       return;
     }
-    if (await onSubmit(reason.trim())) onSuccess();
+    if (await onSubmit(reason.trim(), notify)) onSuccess();
   }
 
   return (
@@ -93,6 +96,12 @@ export default function ReadingLogRejectForm({
         </p>
       )}
       <div className="log-review__actions">
+        <NoticeMailToggle
+          checked={notify}
+          disabled={isProcessing}
+          label="반려 사유를 이메일로도 알리기"
+          onChange={setNotify}
+        />
         <button type="button" className="admin-button" disabled={isProcessing} onClick={onBack}>
           취소
         </button>

@@ -20,6 +20,7 @@ import {
 } from '../../../types/adminReviewImport';
 import { formatKoDateTime24 } from '../../../utils/date';
 import ApprovedBookLogs from './ApprovedBookLogs';
+import NoticeMailLine from '../mail/NoticeMailLine';
 import ReviewRejectionForm from './ReviewRejectionForm';
 import ReviewImportStatusBadge from './ReviewImportStatusBadge';
 
@@ -45,6 +46,7 @@ type ReviewImportDetailPanelProps = {
     row: ImportedReview,
     reason: string,
     participantBookId: number | null,
+    notify: boolean,
   ) => Promise<void>;
   /** 잘못 처리한 미승인을 취소합니다. */
   onCancelRejection?: (row: ImportedReview) => Promise<void>;
@@ -354,6 +356,7 @@ function ReviewImportDetailPanel({
                 {row.rejection.rejectedBy} · {formatKoDateTime24(row.rejection.rejectedAt)} ·
                 참가자의 나의 현황에 안내 중
               </small>
+              <NoticeMailLine kind="REVIEW_REJECTION" targetId={row.rejection.id} />
               {onCancelRejection && !readOnly && (
                 <button
                   type="button"
@@ -374,7 +377,9 @@ function ReviewImportDetailPanel({
             initialReason={confirmable ? '' : suggestRejectionReason(row)}
             busy={busy}
             onCancel={() => setRejecting(false)}
-            onSubmit={(reason) => onReject(row, reason, candidate?.participantBookId ?? null)}
+            onSubmit={(reason, notify) =>
+              onReject(row, reason, candidate?.participantBookId ?? null, notify)
+            }
           />
         )}
 

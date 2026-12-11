@@ -21,6 +21,7 @@ import {
   type ReviewImportHistory,
 } from '../../../api/reviewImportApi';
 import { cancelReviewRejection, rejectImportedReview } from '../../../api/reviewRejectionApi';
+import { sendNoticeMail } from '../../../api/noticeMailApi';
 import {
   REVIEW_IMPORT_VIEWS,
   formatMeters,
@@ -608,15 +609,33 @@ function ReviewImportWorkspace({
   /**
    * 미승인(사유 안내). 성공하면 이 행은 미승인 보기로 옮겨 가므로, 자동 이동이 켜져 있으면 지금 보기의 다음 대상을 엽니다.
    */
-  const rejectOne = (row: ImportedReview, reason: string, participantBookId: number | null) => {
+  const rejectOne = (
+    row: ImportedReview,
+    reason: string,
+    participantBookId: number | null,
+    notify: boolean,
+  ) => {
     const current = loadedRef.current;
     if (!current) return Promise.resolve();
     const beforeIds = visibleRows.map((item) => item.id);
 
     return run(async () => {
       setFeedback(null);
+      let mailNote = '';
       try {
-        await rejectImportedReview(eventId, current.batch.id, row.id, reason, participantBookId);
+        const rejection = await rejectImportedReview(
+          eventId,
+          current.batch.id,
+          row.id,
+          reason,
+          participantBookId,
+        );
+        if (notify) {
+          mailNote = await sendNoticeMail('REVIEW_REJECTION', rejection.id).then(
+            () => ' 안내 메일도 보냅니다.',
+            () => ' 안내 메일은 요청하지 못했습니다. 미승인 기록에서 다시 보내 주세요.',
+          );
+        }
       } catch (requestError) {
         if (
           requestError instanceof ApiError &&
@@ -630,7 +649,7 @@ function ReviewImportWorkspace({
       setSelectedIds((selected) => selected.filter((id) => id !== row.id));
       if (!(await refreshAfterCredit([row.memberNo]))) return;
 
-      const message = `${row.memberName ?? '참가자'} 님에게 엑셀 ${row.sourceRow}행 서평의 미승인 사유를 안내했습니다.`;
+      const message = `${row.memberName ?? '참가자'} 님에게 엑셀 ${row.sourceRow}행 서평의 미승인 사유를 안내했습니다.${mailNote}`;
       const fresh = filterRows(loadedRef.current?.pages.flat() ?? [], view, keyword, sort);
       const nextId = autoNext
         ? nextCandidateId(

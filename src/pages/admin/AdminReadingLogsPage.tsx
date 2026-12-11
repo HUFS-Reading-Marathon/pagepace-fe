@@ -18,6 +18,10 @@ import ReadingLogReviewPanel from '../../components/admin/readingLogs/ReadingLog
 import { selectEvent } from '../../utils/eventSelection';
 import { resolveAdminQueueEvent } from '../../utils/adminEvent';
 import ReadingLogQueueList from '../../components/admin/readingLogs/ReadingLogQueueList';
+import ManualLogPanel from '../../components/admin/readingLogs/ManualLogPanel';
+import { registerManualLog } from '../../api/bookRequestApi';
+import { sendNoticeMail } from '../../api/noticeMailApi';
+import { getLocalDateKey } from '../../utils/date';
 import { clampPage } from '../../components/admin/table/pagination';
 import {
   prepareLogQueue,
@@ -338,7 +342,7 @@ function ReadingQueue({
    * 최신 대기 목록을 다시 받아 같은 조건의 다음 일지로 옮기고, 남은 일지가 없으면 목록으로 돌아갑니다.
    * 실패·충돌이면 이동하지 않고 현재 일지에 머뭅니다.
    */
-  async function review(log: AdminReadingLogResponse, reason?: string) {
+  async function review(log: AdminReadingLogResponse, reason?: string, notify = false) {
     if (mutationLock.current || loading || frozen || log.status !== 'SUBMITTED') return false;
     mutationLock.current = true;
     setProcessing(true);
@@ -375,7 +379,14 @@ function ReadingQueue({
       }
 
       rejectDraft.current = false;
-      const done = `${log.userName} 님의 일지를 ${verb}했습니다.`;
+      let mailNote = '';
+      if (reason !== undefined && notify) {
+        mailNote = await sendNoticeMail('READING_LOG_REJECTION', log.readingLogId).then(
+          () => ' 반려 안내 메일도 보냅니다.',
+          () => ' 반려 안내 메일은 요청하지 못했습니다. 일지 화면에서 다시 보내 주세요.',
+        );
+      }
+      const done = `${log.userName} 님의 일지를 ${verb}했습니다.${mailNote}`;
       if (updated) setFetched({ id: log.readingLogId, tick: detailTick, log: updated, error: '' });
       if (!autoNext || filter !== 'SUBMITTED') {
         setDetailFeedback({ logId: log.readingLogId, tone: 'success', text: done });
@@ -541,7 +552,7 @@ function ReadingQueue({
             readOnly={frozen}
             actionError={actionError}
             onApprove={() => review(current)}
-            onReject={(reason) => review(current, reason)}
+            onReject={(reason, notify) => review(current, reason, notify)}
             onRejectDraftChange={trackRejectDraft}
           />
         )}
@@ -629,6 +640,16 @@ export default function AdminReadingLogsPage() {
   const [events, setEvents] = useState<AdminEvent[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [queueRevision, setQueueRevision] = useState(0);
+  const [registered, setRegistered] = useState('');
+  const registering = params.get('register') === '1';
+  /** 직접 등록 영역은 주소로 열고 닫아, 문의 화면에서 학번·도서를 채운 채로 열 수 있습니다. */
+  const setRegistering = (open: boolean) => {
+    const next = new URLSearchParams(params);
+    for (const key of ['register', 'studentNo', 'book', 'reason']) next.delete(key);
+    if (open) next.set('register', '1');
+    setParams(next);
+  };
   useEffect(() => {
     let active = true;
     getAdminEvents()
@@ -668,8 +689,48 @@ export default function AdminReadingLogsPage() {
               ))}
             </select>
           </label>
+          <button
+            type="button"
+            className="admin-button admin-button--primary"
+            disabled={!event}
+            aria-expanded={registering}
+            onClick={() => {
+              setRegistered('');
+              setRegistering(!registering);
+            }}
+          >
+            일지 직접 등록
+          </button>
         </div>
       </header>
+      {registered && (
+        <p className="roster-feedback" role="status">
+          {registered}
+        </p>
+      )}
+      {event && registering && (
+        <ManualLogPanel
+          key={event.eventId}
+          eventId={event.eventId}
+          startDate={event.eventStartDate}
+          endDate={event.eventEndDate}
+          today={getLocalDateKey()}
+          draft={{
+            studentNo: params.get('studentNo') ?? '',
+            query: params.get('book') ?? '',
+            reason: params.get('reason') ?? '',
+          }}
+          onSubmit={registerManualLog}
+          onDone={(row) => {
+            setRegistered(
+              `${row.participantName}(${row.studentNo})님의 ${row.readingDate} 독서일지 ${row.readPages}쪽을 등록하고 승인했습니다.`,
+            );
+            setRegistering(false);
+            setQueueRevision((value) => value + 1);
+          }}
+          onClose={() => setRegistering(false)}
+        />
+      )}
       {error && (
         <div className="roster-error" role="alert">
           {error}
@@ -687,7 +748,12 @@ export default function AdminReadingLogsPage() {
         </div>
       )}
       {event ? (
-        <ReadingQueue key={event.eventId} event={event} params={params} setParams={setParams} />
+        <ReadingQueue
+          key={`${event.eventId}-${queueRevision}`}
+          event={event}
+          params={params}
+          setParams={setParams}
+        />
       ) : (
         !loading && !error && <p role="status">관리할 행사를 선택해 주세요.</p>
       )}

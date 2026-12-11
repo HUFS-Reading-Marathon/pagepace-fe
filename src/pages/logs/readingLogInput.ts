@@ -1,16 +1,16 @@
 import { DAILY_READING_PAGE_LIMIT } from '../../constants/reading';
-import type { BookSearchResult } from '../../types/book';
+import { sameBook, type BookSearchResult } from '../../types/book';
 import type { ParticipantBook } from '../../types/readingLog';
 
 type LogBookInput = {
-  selectedBook: Pick<BookSearchResult, 'libraryBookId' | 'pageCount'> | null;
+  selectedBook: Pick<BookSearchResult, 'libraryBookId' | 'pageCount' | 'volume' | 'ebook'> | null;
   readPages: string;
 };
 
 export function readingLogInputError(
   books: LogBookInput[],
   totalPages: number,
-  currentBook: Pick<ParticipantBook, 'libraryBookId' | 'remainingPages'> | null,
+  currentBook: Pick<ParticipantBook, 'libraryBookId' | 'remainingPages' | 'volume'> | null,
 ): string {
   if (totalPages > DAILY_READING_PAGE_LIMIT) {
     return `1일 최대 인정 독서량은 ${DAILY_READING_PAGE_LIMIT}쪽입니다. 입력한 쪽수를 줄여 주세요.`;
@@ -22,8 +22,10 @@ export function readingLogInputError(
     const pages = Number(readPages);
     if (!Number.isInteger(pages) || pages < 1)
       return `${label}에 오늘 읽은 쪽수를 1 이상의 정수로 입력해 주세요.`;
+    if (selectedBook.ebook && !selectedBook.pageCount)
+      return `${label}은 전자책입니다. 전자책 뷰어에 표시된 전체 쪽수를 입력해 주세요.`;
     const limit =
-      currentBook?.libraryBookId === selectedBook.libraryBookId
+      currentBook && sameBook(currentBook, selectedBook)
         ? currentBook.remainingPages
         : selectedBook.pageCount;
     if (!limit || limit < 1)

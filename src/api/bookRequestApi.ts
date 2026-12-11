@@ -4,6 +4,7 @@ export const REQUEST_REASON_LABELS = {
   NOT_HELD: '소장 자료 검색 결과 없음',
   UNKNOWN_PAGES: '서지에 종이책 쪽수가 없음',
   EBOOK: '전자책과 실물 판본 확인',
+  ADMIN_ENTRY: '관리자 직접 등록',
 } as const;
 export const REQUEST_STATUS_LABELS = {
   PENDING: '도서 확인 대기',
@@ -42,6 +43,17 @@ export type ConfirmedCatalogBook = {
   isbn: string | null;
   callNo: string | null;
   coverImageUrl: string | null;
+  volume?: string | null;
+  ebook?: boolean;
+};
+
+/** 관리자 직접 등록: 참가자(학번)와 날짜를 지정해 넣으면 바로 승인됩니다. */
+export type ManualLogEntry = ConfirmedCatalogBook & {
+  eventId: number;
+  studentNo: string;
+  readingDate: string;
+  readPages: number;
+  reason: string;
 };
 export async function getBookRequests(eventId: number, admin = false) {
   return (
@@ -64,6 +76,9 @@ export function sendBookRequest(body: NewBookRequest) {
 }
 export function approveBookRequest(id: number, body: ConfirmedCatalogBook) {
   return changeRequest(`/api/admin/book-requests/${id}/approve`, 'PATCH', body);
+}
+export function registerManualLog(body: ManualLogEntry) {
+  return changeRequest('/api/admin/reading-logs/manual', 'POST', body);
 }
 export function rejectBookRequest(id: number, reason: string) {
   return changeRequest(`/api/admin/book-requests/${id}/reject`, 'PATCH', { reason });

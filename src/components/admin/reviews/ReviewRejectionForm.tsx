@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { REVIEW_REJECTION_PRESETS } from '../../../types/adminReviewImport';
+import NoticeMailToggle from '../mail/NoticeMailToggle';
 
 type ReviewRejectionFormProps = {
   /** 같은 화면에 여러 개가 있어도 id가 겹치지 않게 합니다. */
@@ -8,7 +9,8 @@ type ReviewRejectionFormProps = {
   initialReason?: string;
   busy: boolean;
   onCancel: () => void;
-  onSubmit: (reason: string) => Promise<void>;
+  /** notify: 처리 뒤 참가자에게 안내 메일도 보냅니다. */
+  onSubmit: (reason: string, notify: boolean) => Promise<void>;
 };
 
 /**
@@ -23,6 +25,7 @@ function ReviewRejectionForm({
   onSubmit,
 }: ReviewRejectionFormProps) {
   const [reason, setReason] = useState(initialReason);
+  const [notify, setNotify] = useState(true);
   const field = useRef<HTMLTextAreaElement>(null);
   const trimmed = reason.trim();
 
@@ -37,7 +40,8 @@ function ReviewRejectionForm({
     >
       <h3 id={`${idPrefix}RejectTitle`}>참가자에게 안내할 미승인 사유</h3>
       <p className="admin-review-reject__help">
-        사유는 참가자의 나의 현황 화면에 그대로 보입니다. 거리는 반영되지 않습니다.
+        사유는 참가자의 나의 현황 화면에 그대로 보이고, 선택하면 이메일로도 보냅니다. 거리는
+        반영되지 않습니다.
       </p>
       <div className="admin-review-reject__presets" role="group" aria-label="자주 쓰는 사유">
         {REVIEW_REJECTION_PRESETS.map((preset) => (
@@ -64,6 +68,7 @@ function ReviewRejectionForm({
         onChange={(event) => setReason(event.target.value)}
       />
       <div className="admin-review-reject__actions">
+        <NoticeMailToggle checked={notify} disabled={busy} onChange={setNotify} />
         <small>{trimmed.length.toLocaleString('ko-KR')} / 1,000자</small>
         <button type="button" className="admin-button" disabled={busy} onClick={onCancel}>
           취소
@@ -73,7 +78,7 @@ function ReviewRejectionForm({
           className="admin-button admin-button--primary"
           disabled={busy || !trimmed}
           aria-busy={busy}
-          onClick={() => void onSubmit(trimmed)}
+          onClick={() => void onSubmit(trimmed, notify)}
         >
           미승인하고 사유 안내
         </button>
