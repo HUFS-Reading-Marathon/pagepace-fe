@@ -89,6 +89,8 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
   const [showInputError, setShowInputError] = useState(false);
   // 같은 날 이미 제출한 일지가 있어 제출이 거절된 경우(log는 찾은 기존 일지, 못 찾으면 null)
   const [duplicate, setDuplicate] = useState<{ log: ReadingLog | null } | null>(null);
+  // 반려된 일지를 고칠 때 보여 줄 반려 사유
+  const [rejectionReason, setRejectionReason] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -110,6 +112,11 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
       if (!active) return;
       if (editingLog) {
         setReadingDate(editingLog.readingDate);
+        setRejectionReason(
+          editingLog.status === 'REJECTED'
+            ? editingLog.adminComment || '사유가 등록되지 않았습니다.'
+            : null,
+        );
         setSavedSnapshot(
           entrySnapshot(
             editingLog.books.map((savedBook) => ({
@@ -378,6 +385,15 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
       <div className="reading-workspace reading-log-write-layout">
         <section className="reading-log-card reading-log-write-main">
           <form onSubmit={handleSubmit}>
+            {rejectionReason && (
+              <section className="reading-detail-comment reading-log-rejection">
+                <span>반려 사유</span>
+                <p>{rejectionReason}</p>
+                <p className="reading-log-rejection-help">
+                  내용을 고쳐 저장하면 다시 검토를 요청합니다.
+                </p>
+              </section>
+            )}
             {!editingLogId && currentReadingBook && (
               <div className="reading-current-book-guide">
                 <span className="reading-current-book-guide-icon" aria-hidden="true">

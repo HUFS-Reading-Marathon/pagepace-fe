@@ -2386,3 +2386,13 @@
     padding-left: 15px;
   }
 }
+
+.reading-log-rejection {
+  margin: 0 0 24px;
+}
+
+.reading-log-rejection .reading-log-rejection-help {
+  margin-top: 6px;
+  color: #8b6a25;
+  font-size: 13px;
+}

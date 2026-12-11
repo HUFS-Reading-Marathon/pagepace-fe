@@ -181,7 +181,11 @@ function ReadingLogDetail({ readingLogId }: { readingLogId: number }) {
               );
             })}
           </div>
-          <p className="reading-detail-note">전체 페이지는 도서관 서지정보 기준입니다.</p>
+          <p className="reading-detail-note">
+            {log.books.some((book) => book.readerPages || book.ebook)
+              ? '전체 페이지는 도서관 서지정보 기준이며, 전자책과 쪽수 정보가 없는 책은 직접 입력한 쪽수입니다.'
+              : '전체 페이지는 도서관 서지정보 기준입니다.'}
+          </p>
         </section>
 
         {log.adminComment && (
