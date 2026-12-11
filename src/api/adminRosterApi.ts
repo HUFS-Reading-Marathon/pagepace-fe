@@ -26,6 +26,8 @@ export type RosterRow = {
   participationStatus: ParticipationStatus | null;
   registeredAt: string;
   rejectReason: string | null;
+  /** 제출한 독서일지 수(검토 대기·승인·반려 포함). 참가 등록 전이면 null */
+  readingLogCount?: number | null;
 };
 
 export const ROSTER_STATUSES = {

@@ -389,7 +389,8 @@ th[aria-sort='descending'] .sort-mark::after {
 }
 .roster-table [data-column='studentNo'],
 .roster-table [data-column='phone'],
-.roster-table [data-column='registeredAt'] {
+.roster-table [data-column='registeredAt'],
+.roster-table [data-column='readingLogCount'] {
   font-variant-numeric: tabular-nums;
 }
 .roster-table td[data-column='registeredAt'] {

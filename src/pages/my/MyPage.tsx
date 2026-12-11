@@ -203,8 +203,9 @@ function MyPage() {
             <div>
               <h2 id="my-review-notices-title">서평 확인 결과 안내</h2>
               <p>
-                아래 서평은 담당자 확인 결과 거리로 인정되지 않았습니다. 안내에 따라 도서관 서평을
-                보완해 다시 저장하면 다시 확인합니다.
+                {reviewNotices.every((notice) => notice.guidance)
+                  ? '담당자가 서평을 확인하고 보완할 점을 안내드렸습니다. 안내에 따라 도서관 서평을 보완해 다시 저장하면 다음 서평 확인 때 다시 확인합니다.'
+                  : '아래 서평은 아직 거리로 인정되지 않았습니다. 안내에 따라 도서관 서평을 보완해 다시 저장하면 다음 서평 확인 때 다시 확인합니다.'}
               </p>
             </div>
           </div>
@@ -212,7 +213,11 @@ function MyPage() {
             {reviewNotices.map((notice) => (
               <li key={notice.id}>
                 <div className="my-review-notice__head">
-                  <span className="my-status-badge status-REJECTED">미승인</span>
+                  {notice.guidance ? (
+                    <span className="my-status-badge status-SUBMITTED">보완 안내</span>
+                  ) : (
+                    <span className="my-status-badge status-REJECTED">미승인</span>
+                  )}
                   <h3>{notice.bookTitle || '도서명 없음'}</h3>
                   <time dateTime={notice.notifiedAt}>
                     {formatKoDateTime24(notice.notifiedAt)} 안내
@@ -314,12 +319,17 @@ function MyPage() {
                   {book.reviewVerified
                     ? '서평 확인 완료'
                     : reviewNotices.some(
-                          (notice) => notice.participantBookId === book.participantBookId,
+                          (notice) =>
+                            notice.participantBookId === book.participantBookId && !notice.guidance,
                         )
                       ? '서평 미승인 (위 안내 확인)'
-                      : book.reviewCompleted
-                        ? '서평 확인 대기'
-                        : '서평 확인 전'}{' '}
+                      : reviewNotices.some(
+                            (notice) => notice.participantBookId === book.participantBookId,
+                          )
+                        ? '서평 보완 안내 (위 안내 확인)'
+                        : book.reviewCompleted
+                          ? '서평 확인 대기'
+                          : '서평 확인 전'}{' '}
                   · 인정 거리 {formatPreciseDistance(book.creditedReadPages * METERS_PER_PAGE)}
                 </p>
                 {!hasFinalResults(participation.eventStatus) &&

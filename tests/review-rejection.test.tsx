@@ -13,7 +13,14 @@ import {
   visibleReviewTargets,
 } from '../src/components/admin/reviews/reviewTargetFilters';
 import SearchInput from '../src/components/forms/SearchInput';
-import { canRejectRow, reviewLength, suggestRejectionReason } from '../src/types/adminReviewImport';
+import {
+  canRejectRow,
+  isEarlyReviewRow,
+  reviewGuidanceDrafts,
+  reviewLength,
+  suggestGuidance,
+  suggestRejectionReason,
+} from '../src/types/adminReviewImport';
 
 const shortReview: ImportedReview = {
   id: 8,
@@ -100,7 +107,32 @@ describe('서평 미승인', () => {
       ],
     };
     expect(canRejectRow(early)).toBe(true);
-    expect(panel(early)).toContain('참가자에게 사유 안내');
+    expect(panel(early)).toContain('보완 안내');
+    expect(panel(early)).toContain('미승인');
+    // 보완 안내 초안: 이 행에 맞는 경우(일지보다 먼저 저장)가 먼저, 날짜는 "12월 10일"로 보입니다.
+    const drafts = reviewGuidanceDrafts(early);
+    expect(drafts[0].key).toBe('early');
+    expect(suggestGuidance(early)).toContain('첫 독서일지(12월 10일)보다 먼저 저장되어');
+    expect(suggestGuidance(early)).not.toContain('삭제');
+    expect(drafts.find((d) => d.key === 'short')?.applies).toBe(true);
+    expect(isEarlyReviewRow(early)).toBe(true);
+    expect(suggestGuidance({ ...early, warnings: [], content: 'x'.repeat(250) })).toBe('');
+    // 보완 안내한 행은 미승인 보기로 가지 않고, 기록 표에 보완 안내로 보입니다.
+    const guided: ImportedReview = {
+      ...early,
+      rejection: {
+        id: 9,
+        participantBookId: 31,
+        reason: suggestGuidance(early),
+        rejectedBy: '담당자',
+        rejectedAt: '2026-12-11T10:00:00',
+        guidance: true,
+      },
+    };
+    const guidedHtml = panel(guided);
+    expect(guidedHtml).toContain('보완 안내 기록');
+    expect(guidedHtml).toContain('보완 안내 취소');
+    expect(guidedHtml).not.toContain('미승인 기록');
     expect(suggestRejectionReason(early)).toContain('인정되지 않았습니다.');
     expect(suggestRejectionReason(early)).toContain('다시 저장해 주세요');
     expect(

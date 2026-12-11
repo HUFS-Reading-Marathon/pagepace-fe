@@ -12,7 +12,9 @@ import {
   REVIEW_MIN_LENGTH,
   canConfirmCandidate,
   canRejectRow,
+  reviewGuidanceDrafts,
   reviewLength,
+  suggestGuidance,
   suggestRejectionReason,
   getDefaultCandidate,
   isConfirmableRow,
@@ -20,7 +22,7 @@ import {
 } from '../../../types/adminReviewImport';
 import { formatKoDateTime24 } from '../../../utils/date';
 import ApprovedBookLogs from './ApprovedBookLogs';
-import NoticeMailLine from '../mail/NoticeMailLine';
+import ReviewNoticeRecord from './ReviewNoticeRecord';
 import ReviewRejectionForm from './ReviewRejectionForm';
 import ReviewImportStatusBadge from './ReviewImportStatusBadge';
 
@@ -41,14 +43,15 @@ type ReviewImportDetailPanelProps = {
   onMove: (offset: -1 | 1) => void;
   onClose?: () => void;
   onConfirm: (row: ImportedReview, request: ReviewConfirmation) => Promise<void>;
-  /** 미승인하고 사유를 참가자에게 안내합니다. */
+  /** 미승인하고 사유를 안내하거나(guidance=false), 미승인 없이 보완할 점만 안내합니다(guidance=true). */
   onReject?: (
     row: ImportedReview,
     reason: string,
     participantBookId: number | null,
     notify: boolean,
+    guidance: boolean,
   ) => Promise<void>;
-  /** 잘못 처리한 미승인을 취소합니다. */
+  /** 잘못 처리한 미승인·보완 안내를 취소합니다. */
   onCancelRejection?: (row: ImportedReview) => Promise<void>;
   /** 이전에 작성하던 검토 메모 (반영 실패 후 다시 그려져도 이어서 씁니다) */
   initialNote?: string;
@@ -106,8 +109,9 @@ function ReviewImportDetailPanel({
   initialNote = '',
   onNoteChange,
 }: ReviewImportDetailPanelProps) {
-  const [rejecting, setRejecting] = useState(false);
-  const rejectable = !!onReject && canRejectRow(row);
+  const [rejecting, setRejecting] = useState<false | 'reject' | 'guide'>(false);
+  // 이미 미승인·안내한 행은 기록에서 취소한 뒤 다시 처리합니다.
+  const rejectable = !!onReject && canRejectRow(row) && !row.rejection;
   const length = reviewLength(row.content);
   const heading = useRef<HTMLHeadingElement>(null);
   const [candidateId, setCandidateId] = useState(() =>
@@ -348,37 +352,39 @@ function ReviewImportDetailPanel({
         )}
 
         {row.rejection && (
-          <section className="admin-review-detail__section" aria-labelledby="reviewRejectedTitle">
-            <h3 id="reviewRejectedTitle">미승인 기록</h3>
-            <div className="admin-review-detail__rejection">
-              <p>{row.rejection.reason}</p>
-              <small>
-                {row.rejection.rejectedBy} · {formatKoDateTime24(row.rejection.rejectedAt)} ·
-                참가자의 나의 현황에 안내 중
-              </small>
-              <NoticeMailLine kind="REVIEW_REJECTION" targetId={row.rejection.id} />
-              {onCancelRejection && !readOnly && (
-                <button
-                  type="button"
-                  className="admin-button"
-                  disabled={busy}
-                  onClick={() => void onCancelRejection(row)}
-                >
-                  미승인 취소
-                </button>
-              )}
-            </div>
-          </section>
+          <ReviewNoticeRecord
+            record={row.rejection}
+            busy={busy}
+            onCancel={
+              onCancelRejection && !readOnly ? () => void onCancelRejection(row) : undefined
+            }
+          />
         )}
 
-        {rejecting && onReject && (
+        {/* 처리하면 기록이 생기므로 작성란을 닫습니다. */}
+        {rejecting && onReject && !row.rejection && (
           <ReviewRejectionForm
+            key={rejecting}
             idPrefix={`reviewRow${row.id}`}
-            initialReason={confirmable ? '' : suggestRejectionReason(row)}
+            mode={rejecting}
+            presets={rejecting === 'guide' ? reviewGuidanceDrafts(row) : undefined}
+            initialReason={
+              rejecting === 'guide'
+                ? suggestGuidance(row)
+                : confirmable
+                  ? ''
+                  : suggestRejectionReason(row)
+            }
             busy={busy}
             onCancel={() => setRejecting(false)}
             onSubmit={(reason, notify) =>
-              onReject(row, reason, candidate?.participantBookId ?? null, notify)
+              onReject(
+                row,
+                reason,
+                candidate?.participantBookId ?? row.noticeBookId ?? null,
+                notify,
+                rejecting === 'guide',
+              )
             }
           />
         )}
@@ -404,7 +410,8 @@ function ReviewImportDetailPanel({
       {!confirmable && rejectable && !rejecting && !readOnly && (
         <footer className="admin-review-dialog__foot">
           <p className="admin-review-dialog__hint">
-            반영할 수 없는 서평입니다. 사유를 참가자에게 안내하면 미승인 보기로 옮겨집니다.
+            반영할 수 없는 서평입니다. 보완 안내는 대조 결과를 그대로 두고 안내만 보내며, 미승인은
+            미승인 보기로 옮깁니다.
           </p>
           {autoNext && (
             <label className="admin-review-dialog__auto">
@@ -419,11 +426,19 @@ function ReviewImportDetailPanel({
           )}
           <button
             type="button"
+            className="admin-button"
+            disabled={busy}
+            onClick={() => setRejecting('reject')}
+          >
+            미승인
+          </button>
+          <button
+            type="button"
             className="admin-button admin-button--primary"
             disabled={busy}
-            onClick={() => setRejecting(true)}
+            onClick={() => setRejecting('guide')}
           >
-            참가자에게 사유 안내
+            보완 안내
           </button>
         </footer>
       )}
@@ -445,14 +460,24 @@ function ReviewImportDetailPanel({
             </label>
           )}
           {rejectable && !readOnly && (
-            <button
-              type="button"
-              className="admin-button"
-              disabled={busy}
-              onClick={() => setRejecting(true)}
-            >
-              미승인
-            </button>
+            <>
+              <button
+                type="button"
+                className="admin-button"
+                disabled={busy}
+                onClick={() => setRejecting('guide')}
+              >
+                보완 안내
+              </button>
+              <button
+                type="button"
+                className="admin-button"
+                disabled={busy}
+                onClick={() => setRejecting('reject')}
+              >
+                미승인
+              </button>
+            </>
           )}
           <button
             type="submit"

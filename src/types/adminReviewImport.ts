@@ -73,6 +73,83 @@ export const REVIEW_REJECTION_PRESETS = [
   '이 책으로 제출한 독서일지를 먼저 제출한 뒤 서평을 다시 저장해 주세요.',
 ] as const;
 
+/** 보완 안내 초안 한 가지. label은 사서가 고르는 버튼 이름입니다. */
+export type ReviewGuidanceDraft = { key: string; label: string; text: string; applies: boolean };
+
+const RECHECK = '다음 서평 확인 때 다시 확인해 반영합니다.';
+
+/** "2026-01-02" → "1월 2일" */
+function monthDay(isoDate: string) {
+  const [, month, day] = isoDate.split('-').map(Number);
+  return month && day ? `${month}월 ${day}일` : isoDate;
+}
+
+/**
+ * 미승인하지 않고 참가자에게 보낼 보완 안내 초안(경우별). 첫 항목이 이 행에 가장 맞는 초안입니다.
+ * 참가자가 도서관 서평을 다시 저장하면 솔라스의 최종 수정 시각이 바뀌어 새 자료로 다시 대조됩니다.
+ */
+export function reviewGuidanceDrafts(row: ImportedReview): ReviewGuidanceDraft[] {
+  const warnings = row.warnings.join(' ');
+  const firstLog = /첫 독서일지 제출일\((\d{4}-\d{2}-\d{2})\)/.exec(warnings)?.[1];
+  const length = reviewLength(row.content);
+  const drafts: ReviewGuidanceDraft[] = [
+    {
+      key: 'early',
+      label: '일지보다 먼저 저장',
+      applies: !!firstLog,
+      text: `독서마라톤은 읽는 과정을 독서일지로 기록하고, 그 기록을 바탕으로 서평을 남긴 경우에 거리를 인정합니다. 이 책의 서평은 첫 독서일지(${firstLog ? monthDay(firstLog) : '첫 독서일지 제출일'})보다 먼저 저장되어 있어 이번 확인에서는 반영되지 않았습니다. 도서관 홈페이지에서 서평을 열어 읽으면서 기록한 내용을 덧붙여 다시 저장해 주시면, ${RECHECK}`,
+    },
+    {
+      key: 'period',
+      label: '행사 기간 밖',
+      applies: warnings.includes('행사 인정 기간 밖'),
+      text: `서평은 행사 기간 안에 저장된 경우에 거리로 인정합니다. 이 서평은 행사 기간 밖에 저장되어 이번 확인에서는 반영되지 않았습니다. 행사 기간 안에 도서관 홈페이지에서 서평을 열어 다시 저장해 주시면, ${RECHECK}`,
+    },
+    {
+      key: 'noLog',
+      label: '독서일지 없음',
+      applies: row.status === 'UNMATCHED',
+      text: `서평은 같은 책으로 제출한 독서일지가 있어야 거리로 인정됩니다. 이 책으로 제출된 독서일지를 찾지 못해 이번 확인에서는 반영되지 않았습니다. 독서일지를 먼저 제출하신 뒤 도서관 홈페이지에서 서평을 한 번 더 저장해 주시면, ${RECHECK}`,
+    },
+    {
+      key: 'notApproved',
+      label: '일지 승인 전',
+      applies: row.status === 'NO_CREDIT' && warnings.includes('확인할 수 있는 일지가 없습니다'),
+      text: '이 책의 독서일지가 아직 승인되지 않아 이번 확인에서는 서평을 반영하지 못했습니다. 반려된 일지가 있다면 반려 사유를 확인해 수정해 주세요. 일지가 승인되면 다음 서평 확인 때 이 서평도 함께 확인합니다.',
+    },
+    {
+      key: 'short',
+      label: '분량 부족',
+      applies: !!row.content && length < REVIEW_MIN_LENGTH,
+      text: `서평은 공백을 포함해 ${REVIEW_MIN_LENGTH}자 이상일 때 거리로 인정합니다. 지금 서평은 ${length.toLocaleString('ko-KR')}자로 기준에 조금 못 미쳐 이번 확인에서는 반영되지 않았습니다. 도서관 홈페이지에서 서평을 열어 읽으며 느낀 점을 더해 다시 저장해 주시면, ${RECHECK}`,
+    },
+    {
+      key: 'edition',
+      label: '다른 책·판본',
+      applies: warnings.includes('자료번호가 다릅니다'),
+      text: `서평을 남긴 도서와 독서일지에 기록한 도서가 서로 달라 같은 책인지 확인하지 못했습니다. 독서일지에 기록한 책(같은 판본)의 도서관 상세 페이지에 서평을 남겨 주시면, ${RECHECK}`,
+    },
+    {
+      key: 'content',
+      label: '감상 보완',
+      applies: false,
+      text: `서평에 책을 읽고 느낀 점이 조금 더 담기면 좋겠습니다. 인상 깊었던 장면이나 읽고 나서 달라진 생각을 더해 도서관 홈페이지에 다시 저장해 주시면, ${RECHECK}`,
+    },
+  ];
+  return [...drafts.filter((d) => d.applies), ...drafts.filter((d) => !d.applies)];
+}
+
+/** 이 행에 맞는 보완 안내 초안이 있으면 그 문장(없으면 빈 문자열) */
+export function suggestGuidance(row: ImportedReview) {
+  const best = reviewGuidanceDrafts(row)[0];
+  return best?.applies ? best.text : '';
+}
+
+/** 첫 독서일지보다 먼저 저장된 서평(일괄 안내 대상 판단용) */
+export function isEarlyReviewRow(row: ImportedReview) {
+  return row.warnings.some((warning) => warning.includes('첫 독서일지 제출일'));
+}
+
 /** 반영 불가 사유를 참가자에게 안내할 문장으로 바꿉니다(사서가 고쳐 쓸 수 있는 초안). */
 export function suggestRejectionReason(row: ImportedReview) {
   const warning = row.warnings[0] ?? '';

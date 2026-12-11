@@ -16,6 +16,7 @@ export const ROSTER_COLUMNS = {
   status: '상태',
   phone: '연락처',
   registeredAt: '등록일',
+  readingLogCount: '독서일지',
 } as const;
 export type RosterColumn = keyof typeof ROSTER_COLUMNS;
 export type RosterSort = {
@@ -72,6 +73,8 @@ function dataCell(row: RosterRow, column: RosterSort['column']): string {
     }
     case 'registeredAt':
       return row.registeredAt?.slice(0, 10) ?? '';
+    case 'readingLogCount':
+      return row.readingLogCount == null ? '' : `${row.readingLogCount.toLocaleString('ko-KR')}건`;
     case 'phone': {
       const phone = row.phone?.trim() ?? '';
       const digits = phone.replace(/[-\s]/g, '');

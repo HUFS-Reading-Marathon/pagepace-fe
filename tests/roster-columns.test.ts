@@ -6,21 +6,21 @@ import { middleEllipsis } from '../src/components/admin/table/useTableCellText';
 describe('참가자 명단 열 너비', () => {
   it('작은 화면은 가로 스크롤에 필요한 최소 열 너비를 유지한다', () => {
     const compact = defaultColumnWidths(390);
-    expect(defaultColumnWidths(826)).toEqual(compact);
+    expect(defaultColumnWidths(890)).toEqual(compact);
     expect(compact).toMatchObject({ number: 44, name: 84, department: 128, phone: 124 });
-    expect(defaultColumnWidths(1040)).toMatchObject({ name: 96, department: 164, phone: 156 });
+    expect(defaultColumnWidths(1124)).toMatchObject({ name: 96, department: 164, phone: 156 });
   });
   it('전체 너비를 여러 열에 나누고 순번과 체크박스 간격을 유지한다', () => {
-    const desktop = defaultColumnWidths(1040);
-    for (const viewport of [826, 827, 931, 1039, 1040, 1041, 1277, 1440, 1920, 2559]) {
+    const desktop = defaultColumnWidths(1124);
+    for (const viewport of [890, 891, 995, 1123, 1124, 1125, 1277, 1440, 1920, 2559]) {
       const widths = defaultColumnWidths(viewport);
       expect(CHECK_WIDTH + Object.values(widths).reduce((sum, value) => sum + value, 0)).toBe(
         viewport,
       );
       expect(widths.number).toBe(desktop.number);
     }
-    const wide = defaultColumnWidths(1440);
-    const added = 1440 - 1040;
+    const wide = defaultColumnWidths(1524);
+    const added = 1524 - 1124;
     expect(wide.name - desktop.name).toBeLessThan(added / 10);
     for (const key of Object.keys(desktop) as Array<keyof typeof desktop>) {
       expect(wide[key] - desktop[key]).toBeLessThan(added / 5);

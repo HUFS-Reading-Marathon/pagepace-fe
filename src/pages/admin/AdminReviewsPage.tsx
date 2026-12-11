@@ -38,7 +38,7 @@ import {
 import { canVerifyReview } from '../../types/adminReviewImport';
 import { cancelReviewRejection, rejectReviewTarget } from '../../api/reviewRejectionApi';
 import { sendNoticeMail } from '../../api/noticeMailApi';
-import NoticeMailLine from '../../components/admin/mail/NoticeMailLine';
+import ReviewNoticeRecord from '../../components/admin/reviews/ReviewNoticeRecord';
 import ReviewRejectionForm from '../../components/admin/reviews/ReviewRejectionForm';
 import { METERS_PER_PAGE } from '../../constants/reading';
 import type { AdminEvent } from '../../types/adminEvent';
@@ -557,27 +557,11 @@ function AdminReviews({
           </div>
 
           {activeTarget.rejection && !activeTarget.reviewVerified && (
-            <section className="admin-review-detail__section" aria-label="미승인 기록">
-              <div className="admin-review-detail__rejection">
-                <p>{activeTarget.rejection.reason}</p>
-                <small>
-                  미승인 · {activeTarget.rejection.rejectedBy} ·{' '}
-                  {formatKoDateTime24(activeTarget.rejection.rejectedAt)} · 참가자의 나의 현황에
-                  안내 중
-                </small>
-                <NoticeMailLine kind="REVIEW_REJECTION" targetId={activeTarget.rejection.id} />
-                {!eventLocked && (
-                  <button
-                    type="button"
-                    className="admin-button"
-                    disabled={verifyingId !== null || importBusy}
-                    onClick={() => void cancelRejection(activeTarget)}
-                  >
-                    미승인 취소
-                  </button>
-                )}
-              </div>
-            </section>
+            <ReviewNoticeRecord
+              record={activeTarget.rejection}
+              busy={verifyingId !== null || importBusy}
+              onCancel={eventLocked ? undefined : () => void cancelRejection(activeTarget)}
+            />
           )}
 
           <ApprovedBookLogs
