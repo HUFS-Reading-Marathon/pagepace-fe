@@ -17,6 +17,7 @@ import {
   type AdminReviewTarget,
 } from '../src/api/adminReadingLogApi';
 import {
+  REVIEW_IMPORT_VIEWS,
   getReviewImportView,
   isBulkConfirmableRow,
   isConfirmableRow,
@@ -246,7 +247,7 @@ describe('솔라스 자료 대조 기능', () => {
     expect(html.split(text)).toHaveLength(2);
     expect(html).not.toContain('제목 없음');
   });
-  it('제외된 비참가자 행은 비참가자 보기로 분류하고 원문과 반영 버튼을 보여 주지 않는다', () => {
+  it('제외된 비참가자 행은 어느 보기에도 넣지 않고 원문과 반영 버튼을 보여 주지 않는다', () => {
     const excluded: ImportedReview = {
       ...row,
       status: 'EXCLUDED',
@@ -258,7 +259,16 @@ describe('솔라스 자료 대조 기능', () => {
       candidates: [],
       warnings: ['이 행사 비참가자입니다.'],
     };
-    expect(getReviewImportView('EXCLUDED')).toBe('excluded');
+    // 비참가자 보기는 없앴습니다. 거리와 관계없는 행이라 어느 보기에도 넣지 않습니다.
+    expect(getReviewImportView('EXCLUDED')).toBeNull();
+    expect(REVIEW_IMPORT_VIEWS.map((view) => view.key)).toEqual([
+      'ready',
+      'review',
+      'done',
+      'blocked',
+      'rejected',
+    ]);
+    expect(getReviewImportView('REJECTED')).toBe('rejected');
     expect(isConfirmableRow(excluded)).toBe(false);
     const html = renderPanel(excluded);
     expect(html).toContain('엑셀 2행');

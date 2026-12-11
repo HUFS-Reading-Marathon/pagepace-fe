@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { getAdminApplications } from '../../api/adminApplicationApi';
 import { getApiErrorMessage } from '../../api/apiClient';
 import { getAdminEvents } from '../../api/adminEventApi';
+import { loadInquiries } from '../../api/inquiryApi';
 import {
   getAdminReadingLogs,
   getAdminReviewTargets,
@@ -70,6 +71,8 @@ function AdminOperationsDashboardPage() {
   const [applications, setApplications] = useState<AdminApplicationListItem[]>([]);
   const [logs, setLogs] = useState<AdminReadingLogResponse[]>([]);
   const [reviewTargets, setReviewTargets] = useState<AdminReviewTarget[] | null>([]);
+  /** 답변을 기다리는 문의 수. 문의는 행사와 관계없이 받습니다. 조회에 실패하면 null */
+  const [pendingInquiryCount, setPendingInquiryCount] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -91,6 +94,20 @@ function AdminOperationsDashboardPage() {
         setIsLoading(false);
       });
   }, [setSelectedEventId]);
+
+  useEffect(() => {
+    let isActive = true;
+    loadInquiries('pending', true, '', 0)
+      .then((listing) => {
+        if (isActive) setPendingInquiryCount(listing.total);
+      })
+      .catch(() => {
+        if (isActive) setPendingInquiryCount(null);
+      });
+    return () => {
+      isActive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (selectedEventId === null) {
@@ -146,11 +163,13 @@ function AdminOperationsDashboardPage() {
     () => logs.filter((item) => item.status === 'SUBMITTED').length,
     [logs],
   );
+  // 미승인(사유 안내)한 서평은 참가자가 고쳐 다시 올릴 때까지 처리 대기에서 뺍니다.
   const pendingReviewCount = useMemo(
-    () => (reviewTargets ?? []).filter((item) => !item.reviewVerified).length,
+    () => (reviewTargets ?? []).filter((item) => !item.reviewVerified && !item.rejection).length,
     [reviewTargets],
   );
-  const totalTasks = pendingApplicationCount + pendingLogCount + pendingReviewCount;
+  const totalTasks =
+    pendingApplicationCount + pendingLogCount + pendingReviewCount + (pendingInquiryCount ?? 0);
 
   // 카드는 선택한 행사를 eventId로 넘겨, 이동한 화면에서도 같은 행사의 처리 대기 목록이 열립니다.
   const eventQuery = (extra: Record<string, string> = {}) =>
@@ -178,6 +197,13 @@ function AdminOperationsDashboardPage() {
       // 개별 확인 탭은 상태 조건이 없으면 확인 대기를 엽니다.
       count: error || reviewTargets === null ? null : pendingReviewCount,
       to: `/admin/reviews?${eventQuery({ tab: 'manual' })}`,
+    },
+    {
+      step: '04',
+      title: '문의 답변',
+      // 문의·FAQ 관리는 답변 대기 탭을 먼저 엽니다.
+      count: pendingInquiryCount,
+      to: '/admin/inquiries?view=pending',
     },
   ];
 
@@ -227,7 +253,7 @@ function AdminOperationsDashboardPage() {
       <header className="admin-page__header admin-operations__header">
         <div>
           <h1>오늘의 운영 업무</h1>
-          <p>처리가 필요한 참가신청·독서일지·서평을 확인할 수 있습니다.</p>
+          <p>처리가 필요한 참가신청·독서일지·서평·문의를 확인할 수 있습니다.</p>
         </div>
         <label className="admin-operations__event-select">
           <span>관리 행사</span>

@@ -831,6 +831,11 @@
   color: var(--muted);
 }
 
+.admin-review-status--rejected {
+  background: rgba(163, 106, 40, 0.12);
+  color: #7a4c17;
+}
+
 /* 엑셀 행 상세 패널 */
 .admin-review-detail .admin-detail-panel__eyebrow {
   display: flex;
@@ -1742,4 +1747,110 @@
     align-items: stretch;
     flex-direction: column;
   }
+}
+
+/* 서평 미승인 사유 입력과 기록 */
+.admin-review-detail__length.is-short {
+  color: #9f3030;
+  font-weight: var(--admin-fw-semibold);
+}
+
+.admin-review-reject {
+  padding: 14px 16px;
+  border: 1px solid #e3cfb6;
+  border-radius: var(--radius);
+  background: #fdf9f3;
+}
+
+.admin-review-reject h3 {
+  margin: 0;
+}
+
+.admin-review-reject__help {
+  margin: 4px 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-review-reject__presets {
+  display: flex;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-review-reject__presets button {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--body);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.admin-review-reject__presets button:hover:not(:disabled) {
+  border-color: #c9a77c;
+}
+
+.admin-review-reject__presets button[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: rgba(163, 106, 40, 0.1);
+  color: #7a4c17;
+}
+
+.admin-review-reject textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.admin-review-reject textarea:focus-visible {
+  border-color: var(--navy);
+  outline: 3px solid rgba(31, 79, 130, 0.14);
+}
+
+.admin-review-reject__actions {
+  display: flex;
+  margin-top: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-review-reject__actions small {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-review-detail__rejection {
+  display: grid;
+  padding: 12px 14px;
+  gap: 6px;
+  justify-items: start;
+  border: 1px solid #e3cfb6;
+  border-radius: var(--radius);
+  background: #fdf9f3;
+}
+
+.admin-review-detail__rejection p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.admin-review-detail__rejection small {
+  color: var(--muted);
+  font-size: 12px;
 }

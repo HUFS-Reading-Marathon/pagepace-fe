@@ -314,6 +314,77 @@
   margin-top: 46px;
 }
 
+/* 서평 확인 결과 안내: 담당자가 인정하지 않은 서평과 사유 */
+.my-review-notices {
+  margin-top: 28px;
+  padding: 24px 28px;
+  border: 1px solid #e6d3b8;
+  border-left: 4px solid #a36a28;
+  background: #fffaf3;
+}
+
+.my-review-notices .my-section-head {
+  margin-bottom: 14px;
+}
+
+.my-review-notices .my-section-head h2 {
+  font-size: 21px;
+}
+
+.my-review-notices .my-section-head p {
+  margin: 8px 0 0;
+  color: #536271;
+  font-size: 14px;
+}
+
+.my-review-notices ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: 10px;
+  list-style: none;
+}
+
+.my-review-notices li {
+  padding: 16px 18px;
+  border: 1px solid #ecdcc6;
+  background: #ffffff;
+}
+
+.my-review-notice__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.my-review-notice__head h3 {
+  margin: 0;
+  color: #172838;
+  font-size: 17px;
+  letter-spacing: -0.03em;
+}
+
+.my-review-notice__head time {
+  margin-left: auto;
+  color: #7c8996;
+  font-size: 13px;
+}
+
+.my-review-notice__title {
+  margin: 8px 0 0;
+  color: #7c8996;
+  font-size: 13px;
+}
+
+.my-review-notice__reason {
+  margin: 8px 0 0;
+  color: #1d2733;
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
 .my-section-head {
   display: flex;
   align-items: flex-end;

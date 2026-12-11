@@ -23,6 +23,7 @@ import {
   type LogColumn,
   type LogSort,
 } from './readingLogTable';
+import SearchInput from '../../forms/SearchInput';
 import '../../../styles/admin-participants.css';
 import './reading-log-queue.css';
 
@@ -224,13 +225,12 @@ export default function ReadingLogQueueList({
           role="search"
           aria-label="독서일지 검색 조건"
         >
-          <input
-            type="search"
+          <SearchInput
             aria-label="독서일지 검색"
             placeholder="이름, 학번, 도서명, 저자 검색"
             value={query}
             disabled={processing}
-            onChange={(e) => onQuery(e.target.value)}
+            onValueChange={onQuery}
           />
           <label>
             상태

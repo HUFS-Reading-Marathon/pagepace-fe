@@ -34,8 +34,12 @@
   font-size: 13px;
 }
 
-.review-targets__table td[data-column='status'][data-verified] {
+.review-targets__table td[data-column='status'][data-state='verified'] {
   color: var(--green);
+}
+
+.review-targets__table td[data-column='status'][data-state='rejected'] {
+  color: #9f3030;
 }
 
 .review-targets__table :is(th, td)[data-column='action'] {
@@ -96,9 +100,14 @@
   white-space: nowrap;
 }
 
-.review-detail__status[data-verified] {
+.review-detail__status[data-state='verified'] {
   background: rgba(61, 121, 105, 0.1);
   color: var(--green);
+}
+
+.review-detail__status[data-state='rejected'] {
+  background: rgba(163, 106, 40, 0.12);
+  color: #7a4c17;
 }
 
 #reviewPanelTitle:focus {

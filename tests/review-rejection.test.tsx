@@ -1,0 +1,198 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it } from 'vitest';
+import type { AdminReviewTarget } from '../src/api/adminReadingLogApi';
+import type { ImportedReview } from '../src/api/reviewImportApi';
+import ReviewImportDetailPanel from '../src/components/admin/reviews/ReviewImportDetailPanel';
+import ReviewImportTable from '../src/components/admin/reviews/ReviewImportTable';
+import {
+  INITIAL_REVIEW_SEARCH,
+  reviewFilterCounts,
+  reviewTargetState,
+  visibleReviewTargets,
+} from '../src/components/admin/reviews/reviewTargetFilters';
+import SearchInput from '../src/components/forms/SearchInput';
+import { canRejectRow, reviewLength, suggestRejectionReason } from '../src/types/adminReviewImport';
+
+const shortReview: ImportedReview = {
+  id: 8,
+  sourceRow: 18,
+  libraryBookId: 684663,
+  bookTitle: '마녀를 잡아라',
+  bibliographicInfo: 'Dahl, Roald',
+  memberNo: '202601342',
+  memberName: '이수빈',
+  reviewTitle: '마녀를 잡아라',
+  content: '어릴때 자주 읽었던 책인데 오랜만에 다시 읽어보았다. 추억이 새록새록',
+  sourceUpdatedAt: '2026-12-09T22:34:00',
+  status: 'MATCHED',
+  warnings: [],
+  verification: null,
+  candidates: [
+    {
+      participantBookId: 31,
+      name: '이수빈',
+      studentNo: '202601342',
+      bookTitle: '마녀를 잡아라',
+      libraryBookId: 684663,
+      approvedPages: 281,
+      uncreditedPages: 281,
+      distanceToCreditMeter: 1405,
+      matchType: 'LIBRARY_ID',
+    },
+  ],
+};
+
+const rejection = {
+  id: 3,
+  participantBookId: 31,
+  reason: '서평 분량이 200자 미만입니다.',
+  rejectedBy: '도서관 담당자',
+  rejectedAt: '2026-12-11T09:30:00',
+};
+
+function panel(row: ImportedReview) {
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <ReviewImportDetailPanel
+        row={row}
+        eventId={4}
+        position={1}
+        total={1}
+        busy={false}
+        readOnly={false}
+        onMove={() => {}}
+        onConfirm={async () => {}}
+        onReject={async () => {}}
+        onCancelRejection={async () => {}}
+      />
+    </MemoryRouter>,
+  );
+}
+
+describe('서평 미승인', () => {
+  it('짧은 서평은 글자 수와 200자 미만을 표시하고, 승인 옆에 미승인 버튼을 둔다', () => {
+    expect(reviewLength(shortReview.content)).toBeLessThan(200);
+    const html = panel(shortReview);
+    expect(html).toMatch(/본문 \d+자 \(200자 미만\)/);
+    expect(html).toContain('>미승인</button>');
+    expect(html).toContain('서평 승인 · 1,405m 반영');
+  });
+
+  it('미승인한 행은 반영 버튼 없이 안내한 사유와 미승인 취소를 보여 준다', () => {
+    const rejected = { ...shortReview, status: 'REJECTED' as const, rejection };
+    expect(canRejectRow(rejected)).toBe(false);
+    const html = panel(rejected);
+    expect(html).toContain('미승인 기록');
+    expect(html).toContain('서평 분량이 200자 미만입니다.');
+    expect(html).toContain('미승인 취소');
+    expect(html).not.toContain('type="submit"');
+  });
+
+  it('반영 불가 행은 참가자에게 사유를 안내할 수 있고, 안내 문구 초안을 만든다', () => {
+    const early: ImportedReview = {
+      ...shortReview,
+      status: 'NO_CREDIT',
+      candidates: [],
+      warnings: [
+        '서평 작성일(2026-12-09)이 이 책의 첫 독서일지 제출일(2026-12-10)보다 앞서 확인할 수 없습니다.',
+      ],
+    };
+    expect(canRejectRow(early)).toBe(true);
+    expect(panel(early)).toContain('참가자에게 사유 안내');
+    expect(suggestRejectionReason(early)).toContain('인정되지 않았습니다.');
+    expect(suggestRejectionReason(early)).toContain('다시 저장해 주세요');
+    expect(
+      suggestRejectionReason({
+        ...early,
+        status: 'UNMATCHED',
+        warnings: ['이 참가자에게 제출된 독서일지가 없습니다.'],
+      }),
+    ).toContain('독서일지를 먼저 제출해 주세요');
+    // 이미 반영한 원문은 미승인 대신 인정 취소 절차를 씁니다.
+    expect(
+      canRejectRow({
+        ...shortReview,
+        status: 'ALREADY_APPLIED',
+        verification: {
+          id: 1,
+          participantBookId: 31,
+          creditedPages: 281,
+          creditedDistanceMeter: 1405,
+          verifiedBy: '담당자',
+          verifiedAt: '2026-12-11T09:00:00',
+          alreadyApplied: true,
+        },
+      }),
+    ).toBe(false);
+  });
+
+  it('미승인 보기 표는 안내한 사유와 처리자를 보여 준다', () => {
+    const html = renderToStaticMarkup(
+      <ReviewImportTable
+        view="rejected"
+        rows={[{ ...shortReview, status: 'REJECTED', rejection }]}
+        activeRowId={null}
+        selectedIds={[]}
+        busy={false}
+        readOnly={false}
+        emptyMessage=""
+        sort={{ column: 'sourceRow', direction: 'ascending' }}
+        onSort={() => {}}
+        onSelectRow={() => {}}
+        onToggleRow={() => {}}
+        onToggleAll={() => {}}
+      />,
+    );
+    expect(html).toContain('안내한 사유');
+    expect(html).toContain('서평 분량이 200자 미만입니다.');
+    expect(html).toContain('도서관 담당자');
+    expect(html).not.toContain('type="checkbox"');
+  });
+
+  it('개별 확인 목록에서 미승인 대상은 확인 대기에서 빠지고 미승인으로 따로 센다', () => {
+    const base = {
+      participationId: 1,
+      userId: 1,
+      userName: '이수빈',
+      studentNo: '202601342',
+      author: null,
+      approvedReadPages: 281,
+      distanceToCreditMeter: 1405,
+      reviewSearchUrl: null,
+      reviewSubmittedAt: null,
+      reviewVerifiedAt: null,
+    };
+    const targets: AdminReviewTarget[] = [
+      { ...base, participantBookId: 1, bookTitle: '대기', reviewVerified: false },
+      { ...base, participantBookId: 2, bookTitle: '미승인', reviewVerified: false, rejection },
+      { ...base, participantBookId: 3, bookTitle: '완료', reviewVerified: true },
+    ];
+    expect(targets.map(reviewTargetState)).toEqual(['pending', 'rejected', 'verified']);
+    expect(reviewFilterCounts(targets)).toEqual({ pending: 1, rejected: 1, verified: 1, all: 3 });
+    expect(visibleReviewTargets(targets, INITIAL_REVIEW_SEARCH).map((t) => t.bookTitle)).toEqual([
+      '대기',
+    ]);
+    expect(
+      visibleReviewTargets(targets, { ...INITIAL_REVIEW_SEARCH, filter: 'rejected' }).map(
+        (t) => t.bookTitle,
+      ),
+    ).toEqual(['미승인']);
+  });
+});
+
+describe('검색어 입력', () => {
+  it('주소에 담긴 검색어로 시작하는 검색 입력을 그린다', () => {
+    const html = renderToStaticMarkup(
+      <SearchInput
+        aria-label="서평 확인 대상 검색"
+        value="마녀를 잡아라"
+        onValueChange={() => {}}
+      />,
+    );
+    expect(html).toContain('type="search"');
+    expect(html).toContain('value="마녀를 잡아라"');
+    expect(html).toContain('aria-label="서평 확인 대상 검색"');
+  });
+});

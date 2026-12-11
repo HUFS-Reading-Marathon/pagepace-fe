@@ -26,7 +26,7 @@ const HEADER_CLASS: Partial<Record<ReviewImportSortColumn, string>> = {
 };
 
 type ReviewImportTableProps = {
-  view: Exclude<ReviewImportView, 'excluded'>;
+  view: ReviewImportView;
   /** 현재 쪽의 행 */
   rows: ImportedReview[];
   /** 상세 창에서 마지막으로 본 행 (표에서 구분해 보여 줍니다) */
@@ -98,6 +98,16 @@ function ResultCell({ row }: { row: ImportedReview }) {
 }
 
 function ReasonCell({ row }: { row: ImportedReview }) {
+  if (row.rejection) {
+    return (
+      <td className="admin-review-table__note">
+        {row.rejection.reason}
+        <small>
+          {row.rejection.rejectedBy} · {formatKoDateTime24(row.rejection.rejectedAt)} 안내
+        </small>
+      </td>
+    );
+  }
   const [first, ...rest] = row.warnings;
 
   return (
@@ -245,6 +255,7 @@ function ReviewImportTable({
                     <ReasonCell row={row} />
                   </>
                 )}
+                {view === 'rejected' && <ReasonCell row={row} />}
                 <td
                   className="admin-review-table__open"
                   onClick={(event) => event.stopPropagation()}

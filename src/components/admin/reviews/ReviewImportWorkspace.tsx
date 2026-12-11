@@ -20,6 +20,7 @@ import {
   type ReviewImportBatch,
   type ReviewImportHistory,
 } from '../../../api/reviewImportApi';
+import { cancelReviewRejection, rejectImportedReview } from '../../../api/reviewRejectionApi';
 import {
   REVIEW_IMPORT_VIEWS,
   formatMeters,
@@ -28,6 +29,7 @@ import {
   sumReviewCredit,
   isBulkConfirmableRow,
   isConfirmableRow,
+  canRejectRow,
   matchesReviewImportKeyword,
   type ReviewImportView,
 } from '../../../types/adminReviewImport';
@@ -98,23 +100,26 @@ const REFRESH_ON_ERROR_CODES = [
   'REVIEW_MATCH_REQUIRED',
   'REVIEW_ALREADY_APPLIED',
   'REVOKED_EVIDENCE',
+  'REVIEW_REJECTED',
 ];
-const VIEW_ORDER: ReviewImportView[] = ['ready', 'review', 'done', 'blocked', 'excluded'];
+const VIEW_ORDER: ReviewImportView[] = ['ready', 'review', 'done', 'blocked', 'rejected'];
 
 const EMPTY_MESSAGES: Record<ReviewImportView, string> = {
   ready: '바로 반영할 수 있는 서평이 없습니다.',
   review: '확인이 필요한 서평이 없습니다.',
   done: '이 자료에서 반영한 서평이 아직 없습니다.',
   blocked: '반영할 수 없는 행이 없습니다.',
-  excluded: '비참가자 서평이 없습니다.',
+  rejected: '미승인한 서평이 없습니다.',
 };
 
 const VIEW_DESCRIPTIONS: Record<ReviewImportView, string> = {
   ready: '회원번호·도서 ID·이름이 모두 일치한 서평입니다. 표에서 골라 한 번에 반영할 수 있습니다.',
   review: '서평 원문과 작성자를 확인한 뒤 같은 책을 선택해 반영합니다.',
   done: '이 서평이나 같은 책의 다른 서평으로 이미 인정된 행입니다.',
-  blocked: '제출 일지와 맞지 않거나 자료에 오류가 있어 반영할 수 없는 행입니다.',
-  excluded: '이 행사 참가자가 아닌 회원의 서평이라 대조에서 제외했습니다.',
+  blocked:
+    '제출 일지와 맞지 않거나 자료에 오류가 있어 반영할 수 없는 행입니다. 상세 보기에서 사유를 참가자에게 안내할 수 있습니다.',
+  rejected:
+    '인정하지 않고 사유를 참가자에게 안내한 서평입니다. 참가자가 서평을 고쳐 저장하면 다음 엑셀에서 새로 대조됩니다.',
 };
 
 async function fetchPages(eventId: number, batchId: number, pageIndices: number[]) {
@@ -600,6 +605,63 @@ function ReviewImportWorkspace({
     });
   };
 
+  /**
+   * 미승인(사유 안내). 성공하면 이 행은 미승인 보기로 옮겨 가므로, 자동 이동이 켜져 있으면 지금 보기의 다음 대상을 엽니다.
+   */
+  const rejectOne = (row: ImportedReview, reason: string, participantBookId: number | null) => {
+    const current = loadedRef.current;
+    if (!current) return Promise.resolve();
+    const beforeIds = visibleRows.map((item) => item.id);
+
+    return run(async () => {
+      setFeedback(null);
+      try {
+        await rejectImportedReview(eventId, current.batch.id, row.id, reason, participantBookId);
+      } catch (requestError) {
+        if (
+          requestError instanceof ApiError &&
+          REFRESH_ON_ERROR_CODES.includes(requestError.code ?? '')
+        ) {
+          await refreshMembers([row.memberNo]).catch(() => undefined);
+        }
+        throw requestError;
+      }
+      setDraftNote(null);
+      setSelectedIds((selected) => selected.filter((id) => id !== row.id));
+      if (!(await refreshAfterCredit([row.memberNo]))) return;
+
+      const message = `${row.memberName ?? '참가자'} 님에게 엑셀 ${row.sourceRow}행 서평의 미승인 사유를 안내했습니다.`;
+      const fresh = filterRows(loadedRef.current?.pages.flat() ?? [], view, keyword, sort);
+      const nextId = autoNext
+        ? nextCandidateId(
+            beforeIds,
+            row.id,
+            fresh.map((item) => item.id),
+          )
+        : null;
+      if (nextId === null) {
+        setFeedback({ message, isError: false });
+        return;
+      }
+      setFeedback({ message: `${message} 다음 대상입니다.`, isError: false });
+      showRow(nextId, fresh);
+    });
+  };
+
+  const cancelRejection = (row: ImportedReview) => {
+    const rejection = row.rejection;
+    if (!rejection) return Promise.resolve();
+    return run(async () => {
+      setFeedback(null);
+      await cancelReviewRejection(rejection.id);
+      if (!(await refreshAfterCredit([row.memberNo]))) return;
+      setFeedback({
+        message: `엑셀 ${row.sourceRow}행의 미승인을 취소했습니다. 참가자 안내에서도 사라집니다.`,
+        isError: false,
+      });
+    });
+  };
+
   const confirmBulk = () => {
     const current = loadedRef.current;
     const targets = selectedRows;
@@ -675,8 +737,6 @@ function ReviewImportWorkspace({
       await refreshAfterCredit(targets.map((row) => row.memberNo));
     });
   };
-
-  const excludedRows = view === 'excluded' ? visibleRows : [];
 
   /** 보기가 비었을 때 다음에 처리할 보기로 바로 이동할 수 있게 안내합니다. */
   const emptyState: { message: string; action?: { label: string; onClick: () => void } } =
@@ -799,23 +859,7 @@ function ReviewImportWorkspace({
             )}
           </p>
 
-          {view === 'excluded' ? (
-            <div className="admin-review-import__excluded">
-              {excludedRows.length === 0 ? (
-                <p>비참가자 서평이 없습니다.</p>
-              ) : (
-                <>
-                  <p>
-                    원본 엑셀에서 해당하는 행 {excludedRows.length.toLocaleString('ko-KR')}개입니다.
-                    거리 반영과 관계없으므로 따로 처리하지 않아도 됩니다.
-                  </p>
-                  <p className="admin-review-import__row-numbers">
-                    <span>엑셀 행</span> {excludedRows.map((row) => row.sourceRow).join(', ')}
-                  </p>
-                </>
-              )}
-            </div>
-          ) : visibleRows.length === 0 ? (
+          {visibleRows.length === 0 ? (
             <div className="admin-review-import__empty">
               <p>{emptyState.message}</p>
               {emptyState.action && (
@@ -944,7 +988,7 @@ function ReviewImportWorkspace({
             readOnly={readOnly}
             feedback={feedback}
             autoNext={
-              activeIndex >= 0 && isConfirmableRow(activeRow)
+              activeIndex >= 0 && (isConfirmableRow(activeRow) || canRejectRow(activeRow))
                 ? {
                     checked: autoNext,
                     onChange: (checked) => {
@@ -971,6 +1015,8 @@ function ReviewImportWorkspace({
             onMove={moveRow}
             onClose={closeDetail}
             onConfirm={confirmOne}
+            onReject={rejectOne}
+            onCancelRejection={cancelRejection}
           />
         </ReviewImportDetailDialog>
       )}

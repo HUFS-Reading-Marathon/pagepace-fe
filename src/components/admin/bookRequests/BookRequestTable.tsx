@@ -13,6 +13,7 @@ import {
   type BookRequestSearch,
   type BookRequestSortColumn,
 } from './bookRequestList';
+import SearchInput from '../../forms/SearchInput';
 import '../../../styles/admin-participants.css';
 import './book-request-admin.css';
 
@@ -119,13 +120,12 @@ export default function BookRequestTable({
       </div>
       <div className="roster-filterline">
         <div className="roster-filters" role="search" aria-label="도서 확인 요청 검색 조건">
-          <input
-            type="search"
+          <SearchInput
             aria-label="도서 확인 요청 검색"
             placeholder="이름, 학번, 도서명, ISBN 검색"
             value={search.query}
             disabled={busy}
-            onChange={(e) => onSearch({ query: e.target.value })}
+            onValueChange={(query) => onSearch({ query })}
           />
           <label>
             상태

@@ -1,5 +1,6 @@
 import { apiRequest, ApiError } from './apiClient';
 import type { ReviewLogCounts } from './adminReadingLogApi';
+import type { ReviewRejection } from './reviewRejectionApi';
 export type ReviewImportBatch = {
   id: number;
   eventId: number;
@@ -51,10 +52,13 @@ export type ImportedReview = {
     | 'NO_CREDIT'
     | 'MATCHED'
     | 'NEEDS_REVIEW'
-    | 'ALREADY_APPLIED';
+    | 'ALREADY_APPLIED'
+    | 'REJECTED';
   warnings: string[];
   candidates: ReviewCandidate[];
   verification: ReviewVerification | null;
+  /** 미승인(사유 안내)한 원문이면 그 기록. 이전 서버 응답에는 없습니다. */
+  rejection?: ReviewRejection | null;
 };
 export type ReviewImportDetail = {
   batch: ReviewImportBatch;
