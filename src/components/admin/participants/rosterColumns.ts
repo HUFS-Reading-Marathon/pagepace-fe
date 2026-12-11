@@ -14,6 +14,7 @@ const REFERENCE_WIDTHS: Record<RosterColumn, readonly [number, number]> = {
   status: [62, 84],
   phone: [124, 156],
   registeredAt: [96, 132],
+  readingLogCount: [64, 84],
 };
 export const MIN_WIDTH: ColumnWidths = {
   number: 44,
@@ -25,6 +26,7 @@ export const MIN_WIDTH: ColumnWidths = {
   status: 58,
   phone: 68,
   registeredAt: 68,
+  readingLogCount: 56,
 };
 const columns = Object.keys(REFERENCE_WIDTHS) as RosterColumn[];
 

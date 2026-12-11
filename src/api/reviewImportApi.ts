@@ -59,6 +59,8 @@ export type ImportedReview = {
   verification: ReviewVerification | null;
   /** 미승인(사유 안내)한 원문이면 그 기록. 이전 서버 응답에는 없습니다. */
   rejection?: ReviewRejection | null;
+  /** 반영 후보가 없을 때(예: 첫 독서일지보다 먼저 저장된 서평) 보완 안내를 묶을 참가 도서 */
+  noticeBookId?: number | null;
 };
 export type ReviewImportDetail = {
   batch: ReviewImportBatch;

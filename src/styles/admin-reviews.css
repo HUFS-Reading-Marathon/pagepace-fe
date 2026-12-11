@@ -1833,26 +1833,52 @@
   font-variant-numeric: tabular-nums;
 }
 
-.admin-review-detail__rejection {
-  display: grid;
-  padding: 12px 14px;
-  gap: 6px;
-  justify-items: start;
-  border: 1px solid #e3cfb6;
-  border-radius: var(--radius);
-  background: #fdf9f3;
+/* 미승인·보완 안내 처리 기록: 업무 기록처럼 항목별 표로 보여 줍니다. */
+.admin-review-record {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--ink);
+  font-size: 13px;
 }
 
-.admin-review-detail__rejection p {
-  margin: 0;
+.admin-review-record th,
+.admin-review-record td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.admin-review-record th {
+  width: 96px;
+  background: #f7f8fa;
+  color: var(--muted);
+  font-weight: var(--admin-fw-semibold);
+  white-space: nowrap;
+}
+
+.admin-review-record td {
   color: var(--ink);
-  font-size: 13px;
+}
+
+.admin-review-record__reason {
+  line-height: 1.6;
   white-space: pre-wrap;
 }
 
-.admin-review-detail__rejection small {
-  color: var(--muted);
-  font-size: 12px;
+.admin-review-record__kind {
+  color: var(--navy-strong);
+  font-weight: var(--admin-fw-semibold);
+}
+
+.admin-review-record__kind--rejected {
+  color: #9f3030;
+}
+
+.admin-review-record__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
 }
 
 .admin-review-reject__actions {
@@ -1861,4 +1887,201 @@
 
 .admin-review-reject__actions .notice-mail-toggle {
   margin-right: auto;
+}
+
+/* 반영 불가 보기: 첫 독서일지보다 먼저 저장된 서평 일괄 보완 안내 */
+.admin-review-import__guide {
+  display: flex;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  align-items: center;
+  gap: 8px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--navy-strong);
+  background: #fff;
+  flex-wrap: wrap;
+}
+
+.admin-review-import__guide p {
+  display: grid;
+  margin: 0 auto 0 0;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.admin-review-import__guide p strong {
+  color: var(--ink);
+}
+
+.admin-review-import__guide p span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-review-table__note .admin-review-table__guided {
+  margin-top: 4px;
+  color: var(--navy-strong);
+  font-weight: var(--admin-fw-medium);
+}
+
+/* 보완 안내 작성란: 고른 경우의 문구를 기본으로 저장하거나 처음 문구로 되돌립니다. */
+.admin-review-reject__template {
+  display: flex;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e3cfb6;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.admin-review-reject__template p {
+  display: flex;
+  margin: 0 auto 0 0;
+  flex: 1 1 260px;
+  flex-direction: column;
+  font-size: 12px;
+}
+
+.admin-review-reject__template p span {
+  color: var(--muted);
+}
+
+.admin-review-reject__template small {
+  flex-basis: 100%;
+  color: var(--navy);
+  font-size: 12px;
+}
+
+.admin-review-reject__template small.is-error,
+.admin-guidance-templates small.is-error {
+  color: #9f3030;
+}
+
+/* 반영 불가 보기: 보완 안내 문구 관리 */
+.admin-review-import__guide-tools {
+  display: flex;
+  margin: 0 0 8px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.admin-review-import__guide-tools span {
+  color: #9f3030;
+}
+
+.admin-guidance-templates {
+  margin: 0 0 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.admin-guidance-templates header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.admin-guidance-templates h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.admin-guidance-templates__help {
+  margin: 4px 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-guidance-templates__help code {
+  padding: 0 3px;
+  background: rgba(31, 79, 130, 0.08);
+  color: var(--navy);
+  font: inherit;
+}
+
+.admin-guidance-templates__table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--ink);
+}
+
+.admin-guidance-templates__table thead {
+  display: none;
+}
+
+.admin-guidance-templates__table th,
+.admin-guidance-templates__table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.admin-guidance-templates__table th {
+  width: 150px;
+  background: #f6f8fa;
+  font-weight: inherit;
+}
+
+.admin-guidance-templates__table th strong,
+.admin-guidance-templates__table th small {
+  display: block;
+}
+
+.admin-guidance-templates__table th small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-guidance-templates textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.admin-guidance-templates textarea:focus-visible {
+  border-color: var(--navy);
+  outline: 3px solid rgba(31, 79, 130, 0.14);
+}
+
+.admin-guidance-templates__row {
+  display: flex;
+  margin-top: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 12px;
+}
+
+.admin-guidance-templates__row > span {
+  margin-right: auto;
+  color: var(--muted);
+}
+
+.admin-guidance-templates__row small {
+  color: var(--navy);
+  font-size: 12px;
+}
+
+@media (max-width: 700px) {
+  .admin-guidance-templates__table th,
+  .admin-guidance-templates__table td {
+    display: block;
+    width: auto;
+  }
+
+  .admin-guidance-templates__table th {
+    border-bottom: 0;
+  }
 }

@@ -3,18 +3,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 6px 12px;
   margin-top: 10px;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--blue-10);
   font-size: 13px;
 }
 
+.admin-review-record .notice-mail-line {
+  margin-top: 0;
+}
+
 .notice-mail-line__state {
-  flex: 1;
-  min-width: 200px;
   color: var(--body);
 }
 
@@ -30,8 +28,9 @@
 }
 
 .notice-mail-line .admin-button {
-  min-height: 30px;
-  font-size: 13px;
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
 .notice-mail-line__error {

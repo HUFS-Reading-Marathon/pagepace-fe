@@ -98,7 +98,7 @@ function ResultCell({ row }: { row: ImportedReview }) {
 }
 
 function ReasonCell({ row }: { row: ImportedReview }) {
-  if (row.rejection) {
+  if (row.rejection && !row.rejection.guidance) {
     return (
       <td className="admin-review-table__note">
         {row.rejection.reason}
@@ -114,6 +114,11 @@ function ReasonCell({ row }: { row: ImportedReview }) {
     <td className="admin-review-table__note">
       {first ?? '—'}
       {rest.length > 0 && <small>외 {rest.length}건</small>}
+      {row.rejection?.guidance && (
+        <small className="admin-review-table__guided">
+          보완 안내함 · {row.rejection.rejectedBy} · {formatKoDateTime24(row.rejection.rejectedAt)}
+        </small>
+      )}
     </td>
   );
 }
