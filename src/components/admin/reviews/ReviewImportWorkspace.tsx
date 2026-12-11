@@ -20,7 +20,13 @@ import {
   type ReviewImportBatch,
   type ReviewImportHistory,
 } from '../../../api/reviewImportApi';
-import { cancelReviewRejection, rejectImportedReview } from '../../../api/reviewRejectionApi';
+import {
+  cancelReviewRejection,
+  getReviewGuidanceTemplates,
+  rejectImportedReview,
+  resetReviewGuidanceTemplate,
+  saveReviewGuidanceTemplate,
+} from '../../../api/reviewRejectionApi';
 import { sendNoticeMail } from '../../../api/noticeMailApi';
 import {
   REVIEW_IMPORT_VIEWS,
@@ -35,12 +41,14 @@ import {
   matchesReviewImportKeyword,
   suggestGuidance,
   type ReviewImportView,
+  type SavedGuidanceTexts,
 } from '../../../types/adminReviewImport';
 import NoticeMailToggle from '../mail/NoticeMailToggle';
 import { clampPage, DEFAULT_PAGE_SIZE } from '../table/pagination';
 import { nextCandidateId } from '../table/queueNavigation';
 import TablePagination from '../table/TablePagination';
 import type { AdminReviewTarget } from '../../../api/adminReadingLogApi';
+import ReviewGuidanceTemplates from './ReviewGuidanceTemplates';
 import ReviewImportBulkDialog from './ReviewImportBulkDialog';
 import ReviewImportDetailDialog from './ReviewImportDetailDialog';
 import ReviewImportDetailPanel from './ReviewImportDetailPanel';
@@ -245,9 +253,40 @@ function ReviewImportWorkspace({
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [earlyNotify, setEarlyNotify] = useState(true);
+  // 관리자가 고쳐 저장한 보완 안내 문구(없는 경우는 처음 문구)
+  const [guidanceTexts, setGuidanceTexts] = useState<SavedGuidanceTexts>({});
+  const [guidanceError, setGuidanceError] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (readOnly) return;
+    let active = true;
+    getReviewGuidanceTemplates()
+      .then((list) => {
+        if (active) setGuidanceTexts(Object.fromEntries(list.map((item) => [item.key, item])));
+      })
+      .catch(() => {
+        if (active) setGuidanceError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [readOnly]);
+
+  const saveGuidance = async (key: string, template: string) => {
+    const saved = await saveReviewGuidanceTemplate(key, template);
+    setGuidanceError(false);
+    setGuidanceTexts((previous) => ({ ...previous, [key]: saved }));
+  };
+  const resetGuidance = async (key: string) => {
+    await resetReviewGuidanceTemplate(key);
+    setGuidanceTexts((previous) =>
+      Object.fromEntries(Object.entries(previous).filter(([item]) => item !== key)),
+    );
+  };
   const loadedRef = useRef<LoadedBatch | null>(null);
 
   useEffect(() => {
@@ -705,7 +744,7 @@ function ReviewImportWorkspace({
             eventId,
             current.batch.id,
             row.id,
-            suggestGuidance(row),
+            suggestGuidance(row, guidanceTexts),
             row.noticeBookId ?? null,
             true,
           );
@@ -940,6 +979,30 @@ function ReviewImportWorkspace({
             )}
           </p>
 
+          {view === 'blocked' && !readOnly && (
+            <div className="admin-review-import__guide-tools">
+              {guidanceError && (
+                <span role="alert">저장한 안내 문구를 불러오지 못해 처음 문구로 채웁니다.</span>
+              )}
+              <button
+                type="button"
+                className="admin-button"
+                aria-expanded={templatesOpen}
+                onClick={() => setTemplatesOpen((open) => !open)}
+              >
+                보완 안내 문구 관리
+              </button>
+            </div>
+          )}
+          {view === 'blocked' && !readOnly && templatesOpen && (
+            <ReviewGuidanceTemplates
+              saved={guidanceTexts}
+              busy={busy}
+              onSave={saveGuidance}
+              onReset={resetGuidance}
+              onClose={() => setTemplatesOpen(false)}
+            />
+          )}
           {view === 'blocked' && earlyRows.length > 0 && !readOnly && (
             <div className="admin-review-import__guide" aria-label="일괄 보완 안내">
               <p>
@@ -1118,6 +1181,11 @@ function ReviewImportWorkspace({
             onConfirm={confirmOne}
             onReject={rejectOne}
             onCancelRejection={cancelRejection}
+            guidance={
+              readOnly
+                ? undefined
+                : { saved: guidanceTexts, onSave: saveGuidance, onReset: resetGuidance }
+            }
           />
         </ReviewImportDetailDialog>
       )}

@@ -73,8 +73,26 @@ export const REVIEW_REJECTION_PRESETS = [
   '이 책으로 제출한 독서일지를 먼저 제출한 뒤 서평을 다시 저장해 주세요.',
 ] as const;
 
-/** 보완 안내 초안 한 가지. label은 사서가 고르는 버튼 이름입니다. */
-export type ReviewGuidanceDraft = { key: string; label: string; text: string; applies: boolean };
+/** 보완 안내 초안 한 가지. label은 사서가 고르는 버튼 이름, customized는 관리자가 고쳐 저장한 문구인지입니다. */
+export type ReviewGuidanceDraft = {
+  key: string;
+  label: string;
+  text: string;
+  applies: boolean;
+  customized: boolean;
+};
+
+/** 관리자가 고쳐 저장한 경우별 문구(key → 저장본) */
+export type SavedGuidanceTexts = Record<
+  string,
+  { text: string; updatedBy: string; updatedAt: string } | undefined
+>;
+
+/** 문구 안에서 행마다 실제 값으로 바뀌는 자리 */
+export const GUIDANCE_TOKENS = {
+  firstLog: '{첫 일지 날짜}',
+  length: '{서평 글자 수}',
+} as const;
 
 const RECHECK = '다음 서평 확인 때 다시 확인해 반영합니다.';
 
@@ -84,64 +102,144 @@ function monthDay(isoDate: string) {
   return month && day ? `${month}월 ${day}일` : isoDate;
 }
 
+type GuidanceFacts = { warnings: string; firstLog?: string; length: number; row: ImportedReview };
+
 /**
- * 미승인하지 않고 참가자에게 보낼 보완 안내 초안(경우별). 첫 항목이 이 행에 가장 맞는 초안입니다.
+ * 보완 안내 경우와 처음 문구. 순서가 작성란의 칩 순서이고, when은 이 행에 맞는 경우인지 판단합니다.
  * 참가자가 도서관 서평을 다시 저장하면 솔라스의 최종 수정 시각이 바뀌어 새 자료로 다시 대조됩니다.
  */
-export function reviewGuidanceDrafts(row: ImportedReview): ReviewGuidanceDraft[] {
+export const REVIEW_GUIDANCE_CASES: {
+  key: string;
+  label: string;
+  /** 자동으로 고르는 조건(관리 화면 설명용) */
+  condition: string;
+  template: string;
+  when: (facts: GuidanceFacts) => boolean;
+}[] = [
+  {
+    key: 'early',
+    label: '일지보다 먼저 저장',
+    condition: '서평이 첫 독서일지보다 먼저 저장됨',
+    template: `독서마라톤은 읽는 과정을 독서일지로 기록하고, 그 기록을 바탕으로 서평을 남긴 경우에 거리를 인정합니다. 이 책의 서평은 첫 독서일지(${GUIDANCE_TOKENS.firstLog})보다 먼저 저장되어 있어 이번 확인에서는 반영되지 않았습니다. 도서관 홈페이지에서 서평을 열어 읽으면서 기록한 내용을 덧붙여 다시 저장해 주시면, ${RECHECK}`,
+    when: ({ firstLog }) => !!firstLog,
+  },
+  {
+    key: 'period',
+    label: '행사 기간 밖',
+    condition: '저장일이 행사 기간 밖',
+    template: `서평은 행사 기간 안에 저장된 경우에 거리로 인정합니다. 이 서평은 행사 기간 밖에 저장되어 이번 확인에서는 반영되지 않았습니다. 행사 기간 안에 도서관 홈페이지에서 서평을 열어 다시 저장해 주시면, ${RECHECK}`,
+    when: ({ warnings }) => warnings.includes('행사 인정 기간 밖'),
+  },
+  {
+    key: 'noLog',
+    label: '독서일지 없음',
+    condition: '그 책의 독서일지를 찾지 못함',
+    template: `서평은 같은 책으로 제출한 독서일지가 있어야 거리로 인정됩니다. 이 책으로 제출된 독서일지를 찾지 못해 이번 확인에서는 반영되지 않았습니다. 독서일지를 먼저 제출하신 뒤 도서관 홈페이지에서 서평을 한 번 더 저장해 주시면, ${RECHECK}`,
+    when: ({ row }) => row.status === 'UNMATCHED',
+  },
+  {
+    key: 'notApproved',
+    label: '일지 승인 전',
+    condition: '그 책의 독서일지가 아직 승인 전',
+    template:
+      '이 책의 독서일지가 아직 승인되지 않아 이번 확인에서는 서평을 반영하지 못했습니다. 반려된 일지가 있다면 반려 사유를 확인해 수정해 주세요. 일지가 승인되면 다음 서평 확인 때 이 서평도 함께 확인합니다.',
+    when: ({ row, warnings }) =>
+      row.status === 'NO_CREDIT' && warnings.includes('확인할 수 있는 일지가 없습니다'),
+  },
+  {
+    key: 'short',
+    label: '분량 부족',
+    condition: `본문 ${REVIEW_MIN_LENGTH}자 미만`,
+    template: `서평은 공백을 포함해 ${REVIEW_MIN_LENGTH}자 이상일 때 거리로 인정합니다. 지금 서평은 ${GUIDANCE_TOKENS.length}자로 기준에 조금 못 미쳐 이번 확인에서는 반영되지 않았습니다. 도서관 홈페이지에서 서평을 열어 읽으며 느낀 점을 더해 다시 저장해 주시면, ${RECHECK}`,
+    when: ({ row, length }) => !!row.content && length < REVIEW_MIN_LENGTH,
+  },
+  {
+    key: 'edition',
+    label: '다른 책·판본',
+    condition: '직접 선택',
+    template: `서평을 남긴 도서와 독서일지에 기록한 도서가 서로 달라 같은 책인지 확인하지 못했습니다. 독서일지에 기록한 책(같은 판본)의 도서관 상세 페이지에 서평을 남겨 주시면, ${RECHECK}`,
+    when: ({ warnings }) => warnings.includes('자료번호가 다릅니다'),
+  },
+  {
+    key: 'content',
+    label: '감상 보완',
+    condition: '직접 선택',
+    template: `서평에 책을 읽고 느낀 점이 조금 더 담기면 좋겠습니다. 인상 깊었던 장면이나 읽고 나서 달라진 생각을 더해 도서관 홈페이지에 다시 저장해 주시면, ${RECHECK}`,
+    when: () => false,
+  },
+];
+
+function guidanceFacts(row: ImportedReview): GuidanceFacts {
   const warnings = row.warnings.join(' ');
-  const firstLog = /첫 독서일지 제출일\((\d{4}-\d{2}-\d{2})\)/.exec(warnings)?.[1];
-  const length = reviewLength(row.content);
-  const drafts: ReviewGuidanceDraft[] = [
-    {
-      key: 'early',
-      label: '일지보다 먼저 저장',
-      applies: !!firstLog,
-      text: `독서마라톤은 읽는 과정을 독서일지로 기록하고, 그 기록을 바탕으로 서평을 남긴 경우에 거리를 인정합니다. 이 책의 서평은 첫 독서일지(${firstLog ? monthDay(firstLog) : '첫 독서일지 제출일'})보다 먼저 저장되어 있어 이번 확인에서는 반영되지 않았습니다. 도서관 홈페이지에서 서평을 열어 읽으면서 기록한 내용을 덧붙여 다시 저장해 주시면, ${RECHECK}`,
-    },
-    {
-      key: 'period',
-      label: '행사 기간 밖',
-      applies: warnings.includes('행사 인정 기간 밖'),
-      text: `서평은 행사 기간 안에 저장된 경우에 거리로 인정합니다. 이 서평은 행사 기간 밖에 저장되어 이번 확인에서는 반영되지 않았습니다. 행사 기간 안에 도서관 홈페이지에서 서평을 열어 다시 저장해 주시면, ${RECHECK}`,
-    },
-    {
-      key: 'noLog',
-      label: '독서일지 없음',
-      applies: row.status === 'UNMATCHED',
-      text: `서평은 같은 책으로 제출한 독서일지가 있어야 거리로 인정됩니다. 이 책으로 제출된 독서일지를 찾지 못해 이번 확인에서는 반영되지 않았습니다. 독서일지를 먼저 제출하신 뒤 도서관 홈페이지에서 서평을 한 번 더 저장해 주시면, ${RECHECK}`,
-    },
-    {
-      key: 'notApproved',
-      label: '일지 승인 전',
-      applies: row.status === 'NO_CREDIT' && warnings.includes('확인할 수 있는 일지가 없습니다'),
-      text: '이 책의 독서일지가 아직 승인되지 않아 이번 확인에서는 서평을 반영하지 못했습니다. 반려된 일지가 있다면 반려 사유를 확인해 수정해 주세요. 일지가 승인되면 다음 서평 확인 때 이 서평도 함께 확인합니다.',
-    },
-    {
-      key: 'short',
-      label: '분량 부족',
-      applies: !!row.content && length < REVIEW_MIN_LENGTH,
-      text: `서평은 공백을 포함해 ${REVIEW_MIN_LENGTH}자 이상일 때 거리로 인정합니다. 지금 서평은 ${length.toLocaleString('ko-KR')}자로 기준에 조금 못 미쳐 이번 확인에서는 반영되지 않았습니다. 도서관 홈페이지에서 서평을 열어 읽으며 느낀 점을 더해 다시 저장해 주시면, ${RECHECK}`,
-    },
-    {
-      key: 'edition',
-      label: '다른 책·판본',
-      applies: warnings.includes('자료번호가 다릅니다'),
-      text: `서평을 남긴 도서와 독서일지에 기록한 도서가 서로 달라 같은 책인지 확인하지 못했습니다. 독서일지에 기록한 책(같은 판본)의 도서관 상세 페이지에 서평을 남겨 주시면, ${RECHECK}`,
-    },
-    {
-      key: 'content',
-      label: '감상 보완',
-      applies: false,
-      text: `서평에 책을 읽고 느낀 점이 조금 더 담기면 좋겠습니다. 인상 깊었던 장면이나 읽고 나서 달라진 생각을 더해 도서관 홈페이지에 다시 저장해 주시면, ${RECHECK}`,
-    },
+  return {
+    warnings,
+    firstLog: /첫 독서일지 제출일\((\d{4}-\d{2}-\d{2})\)/.exec(warnings)?.[1],
+    length: reviewLength(row.content),
+    row,
+  };
+}
+
+/** 문구 안의 자리를 이 행의 실제 값으로 바꿉니다. */
+function tokenValues(facts: GuidanceFacts): [string, string][] {
+  return [
+    [GUIDANCE_TOKENS.firstLog, facts.firstLog ? monthDay(facts.firstLog) : '첫 독서일지 제출일'],
+    [GUIDANCE_TOKENS.length, facts.length.toLocaleString('ko-KR')],
   ];
+}
+
+function fillGuidance(template: string, facts: GuidanceFacts) {
+  return tokenValues(facts).reduce(
+    (text, [token, value]) => text.split(token).join(value),
+    template,
+  );
+}
+
+/** 이 경우에 지금 쓰는 문구(저장본이 있으면 저장본, 없으면 처음 문구). 자리 표시는 그대로입니다. */
+export function guidanceTemplate(key: string, saved: SavedGuidanceTexts = {}) {
+  return saved[key]?.text ?? REVIEW_GUIDANCE_CASES.find((c) => c.key === key)?.template ?? '';
+}
+
+/**
+ * 미승인하지 않고 참가자에게 보낼 보완 안내 초안(경우별). 첫 항목이 이 행에 가장 맞는 초안입니다.
+ * 관리자가 저장한 문구가 있으면 그 문구로 채웁니다.
+ */
+export function reviewGuidanceDrafts(
+  row: ImportedReview,
+  saved: SavedGuidanceTexts = {},
+): ReviewGuidanceDraft[] {
+  const facts = guidanceFacts(row);
+  const drafts = REVIEW_GUIDANCE_CASES.map((item) => ({
+    key: item.key,
+    label: item.label,
+    applies: item.when(facts),
+    customized: !!saved[item.key],
+    text: fillGuidance(guidanceTemplate(item.key, saved), facts),
+  }));
   return [...drafts.filter((d) => d.applies), ...drafts.filter((d) => !d.applies)];
 }
 
+/**
+ * 작성란에서 고친 문장을 이 경우의 저장용 문구로 바꿉니다. 이 행의 실제 값(첫 일지 날짜, 글자 수)은
+ * 다시 자리 표시로 돌려 다른 참가자에게도 맞게 채워지게 합니다. 지금 문구에 있던 자리만 되돌립니다.
+ */
+export function toGuidanceTemplate(
+  key: string,
+  text: string,
+  row: ImportedReview,
+  saved: SavedGuidanceTexts = {},
+) {
+  const base = guidanceTemplate(key, saved);
+  return tokenValues(guidanceFacts(row)).reduce((result, [token, value]) => {
+    if (!base.includes(token) || !value) return result;
+    // 다른 숫자의 일부("200자"의 "2" 등)는 바꾸지 않습니다.
+    const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return result.replace(new RegExp(`(?<![\\d,])${escaped}(?![\\d,])`, 'g'), token);
+  }, text.trim());
+}
+
 /** 이 행에 맞는 보완 안내 초안이 있으면 그 문장(없으면 빈 문자열) */
-export function suggestGuidance(row: ImportedReview) {
-  const best = reviewGuidanceDrafts(row)[0];
+export function suggestGuidance(row: ImportedReview, saved: SavedGuidanceTexts = {}) {
+  const best = reviewGuidanceDrafts(row, saved)[0];
   return best?.applies ? best.text : '';
 }
 

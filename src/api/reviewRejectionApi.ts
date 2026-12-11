@@ -79,3 +79,36 @@ export async function getMyReviewNotices(eventId?: number | null) {
     )) ?? []
   );
 }
+
+/** 관리자가 고쳐 저장한 경우별 보완 안내 문구. {첫 일지 날짜}, {서평 글자 수}는 행마다 채워집니다. */
+export type ReviewGuidanceTemplate = {
+  key: string;
+  text: string;
+  updatedBy: string;
+  updatedAt: string;
+};
+
+export async function getReviewGuidanceTemplates() {
+  return (await apiRequest<ReviewGuidanceTemplate[]>('/api/admin/review-guidance-templates')) ?? [];
+}
+
+/** 이 경우의 보완 안내 문구를 저장합니다. 이후 안내부터 이 문구로 채워집니다. */
+export async function saveReviewGuidanceTemplate(key: string, text: string) {
+  const data = await apiRequest<ReviewGuidanceTemplate>(
+    `/api/admin/review-guidance-templates/${encodeURIComponent(key)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    },
+  );
+  if (!data) throw new ApiError('저장 결과를 확인할 수 없습니다.');
+  return data;
+}
+
+/** 저장한 문구를 지우고 처음 문구로 돌아갑니다. */
+export async function resetReviewGuidanceTemplate(key: string) {
+  await apiRequest<null>(`/api/admin/review-guidance-templates/${encodeURIComponent(key)}`, {
+    method: 'DELETE',
+  });
+}

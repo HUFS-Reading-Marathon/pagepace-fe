@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
+import { getApiErrorMessage } from '../../../api/apiClient';
 import { REVIEW_REJECTION_PRESETS } from '../../../types/adminReviewImport';
 import NoticeMailToggle from '../mail/NoticeMailToggle';
 
-/** 사서가 고르는 문장 초안. label은 버튼에 보이는 짧은 이름입니다. */
-export type ReviewNoticePreset = { key: string; label: string; text: string };
+/** 사서가 고르는 문장 초안. label은 버튼에 보이는 짧은 이름, customized는 관리자가 고쳐 저장한 문구입니다. */
+export type ReviewNoticePreset = { key: string; label: string; text: string; customized?: boolean };
+
+/** 보완 안내 문구 저장. 저장하면 이후 안내부터 이 문구로 채워집니다. */
+export type GuidanceTemplateActions = {
+  /** 저장한 문구 설명(담당자·일시). 처음 문구면 null */
+  savedNote: (key: string) => string | null;
+  onSave: (key: string, text: string) => Promise<void>;
+  onReset: (key: string) => Promise<void>;
+};
 
 const REJECTION_PRESETS: ReviewNoticePreset[] = REVIEW_REJECTION_PRESETS.map((text) => ({
   key: text,
@@ -20,6 +29,8 @@ type ReviewRejectionFormProps = {
   initialReason?: string;
   /** 경우별 초안. 없으면 미승인용 기본 사유를 보여 줍니다. */
   presets?: ReviewNoticePreset[];
+  /** 고른 경우의 문구를 기본으로 저장하거나 처음 문구로 되돌립니다(보완 안내). */
+  templates?: GuidanceTemplateActions;
   busy: boolean;
   onCancel: () => void;
   /** notify: 처리 뒤 참가자에게 안내 메일도 보냅니다. */
@@ -35,6 +46,7 @@ function ReviewRejectionForm({
   mode = 'reject',
   initialReason = '',
   presets,
+  templates,
   busy,
   onCancel,
   onSubmit,
@@ -45,10 +57,47 @@ function ReviewRejectionForm({
   const field = useRef<HTMLTextAreaElement>(null);
   const trimmed = reason.trim();
   const choices = presets ?? REJECTION_PRESETS;
+  // 지금 고쳐 쓰고 있는 경우(칩). 처음에는 채워진 초안의 경우입니다.
+  const [chosenKey, setChosenKey] = useState(
+    () => choices.find((preset) => preset.text === initialReason)?.key ?? null,
+  );
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const [templateMessage, setTemplateMessage] = useState<{ text: string; isError: boolean } | null>(
+    null,
+  );
+  const syncAfterReset = useRef<string | null>(null);
+  const chosen = choices.find((preset) => preset.key === chosenKey);
 
   useEffect(() => {
     field.current?.focus();
   }, []);
+
+  // 처음 문구로 되돌리면 작성란도 되돌린 문구로 바꿉니다.
+  useEffect(() => {
+    const key = syncAfterReset.current;
+    if (!key) return;
+    syncAfterReset.current = null;
+    const preset = choices.find((item) => item.key === key);
+    if (preset) setReason(preset.text);
+  }, [choices]);
+
+  const runTemplate = async (action: () => Promise<void>, done: string) => {
+    setTemplateBusy(true);
+    setTemplateMessage(null);
+    try {
+      await action();
+      setTemplateMessage({ text: done, isError: false });
+    } catch (error) {
+      setTemplateMessage({
+        text: getApiErrorMessage(error, '문구를 저장하지 못했습니다.'),
+        isError: true,
+      });
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+  const savedNote = chosen && templates ? templates.savedNote(chosen.key) : null;
+  const changed = !!chosen && !!trimmed && trimmed !== chosen.text.trim();
 
   return (
     <section
@@ -69,7 +118,11 @@ function ReviewRejectionForm({
             type="button"
             aria-pressed={reason === preset.text}
             disabled={busy}
-            onClick={() => setReason(preset.text)}
+            onClick={() => {
+              setReason(preset.text);
+              setChosenKey(preset.key);
+              setTemplateMessage(null);
+            }}
           >
             {preset.label}
           </button>
@@ -90,6 +143,57 @@ function ReviewRejectionForm({
         value={reason}
         onChange={(event) => setReason(event.target.value)}
       />
+      {guide && templates && chosen && (
+        <div className="admin-review-reject__template">
+          <p>
+            <strong>‘{chosen.label}’ 문구</strong>
+            <span>{savedNote ? `저장한 문구 · ${savedNote}` : '처음 문구'}</span>
+            {changed && (
+              <span>
+                고친 문장을 기본으로 저장하면 이후 안내부터 이 문장으로 채워집니다. 이 참가자의 첫
+                일지 날짜·글자 수는 다른 참가자에게 맞게 바뀌어 저장됩니다.
+              </span>
+            )}
+          </p>
+          <button
+            type="button"
+            className="admin-button"
+            disabled={busy || templateBusy || !changed}
+            onClick={() =>
+              void runTemplate(
+                () => templates.onSave(chosen.key, trimmed),
+                `‘${chosen.label}’ 기본 문구를 저장했습니다. 이후 안내부터 이 문구로 채워집니다.`,
+              )
+            }
+          >
+            이 문구를 기본으로 저장
+          </button>
+          {chosen.customized && (
+            <button
+              type="button"
+              className="admin-button"
+              disabled={busy || templateBusy}
+              onClick={() => {
+                syncAfterReset.current = chosen.key;
+                void runTemplate(
+                  () => templates.onReset(chosen.key),
+                  `‘${chosen.label}’ 문구를 처음 문구로 되돌렸습니다.`,
+                );
+              }}
+            >
+              처음 문구로 되돌리기
+            </button>
+          )}
+          {templateMessage && (
+            <small
+              className={templateMessage.isError ? 'is-error' : undefined}
+              role={templateMessage.isError ? 'alert' : 'status'}
+            >
+              {templateMessage.text}
+            </small>
+          )}
+        </div>
+      )}
       <div className="admin-review-reject__actions">
         <NoticeMailToggle checked={notify} disabled={busy} onChange={setNotify} />
         <small>{trimmed.length.toLocaleString('ko-KR')} / 1,000자</small>

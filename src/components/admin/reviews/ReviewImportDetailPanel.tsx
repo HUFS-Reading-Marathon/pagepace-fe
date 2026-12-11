@@ -13,6 +13,8 @@ import {
   canConfirmCandidate,
   canRejectRow,
   reviewGuidanceDrafts,
+  type SavedGuidanceTexts,
+  toGuidanceTemplate,
   reviewLength,
   suggestGuidance,
   suggestRejectionReason,
@@ -53,6 +55,12 @@ type ReviewImportDetailPanelProps = {
   ) => Promise<void>;
   /** 잘못 처리한 미승인·보완 안내를 취소합니다. */
   onCancelRejection?: (row: ImportedReview) => Promise<void>;
+  /** 관리자가 저장한 보완 안내 문구와 저장·되돌리기(자리 표시가 있는 문구로 저장합니다) */
+  guidance?: {
+    saved: SavedGuidanceTexts;
+    onSave: (key: string, template: string) => Promise<void>;
+    onReset: (key: string) => Promise<void>;
+  };
   /** 이전에 작성하던 검토 메모 (반영 실패 후 다시 그려져도 이어서 씁니다) */
   initialNote?: string;
   /** 작성 중인 검토 메모 (닫거나 이동할 때 확인) */
@@ -106,6 +114,7 @@ function ReviewImportDetailPanel({
   onConfirm,
   onReject,
   onCancelRejection,
+  guidance,
   initialNote = '',
   onNoteChange,
 }: ReviewImportDetailPanelProps) {
@@ -367,10 +376,25 @@ function ReviewImportDetailPanel({
             key={rejecting}
             idPrefix={`reviewRow${row.id}`}
             mode={rejecting}
-            presets={rejecting === 'guide' ? reviewGuidanceDrafts(row) : undefined}
+            presets={rejecting === 'guide' ? reviewGuidanceDrafts(row, guidance?.saved) : undefined}
+            templates={
+              rejecting === 'guide' && guidance
+                ? {
+                    savedNote: (key) => {
+                      const record = guidance.saved[key];
+                      return record
+                        ? `${record.updatedBy} · ${formatKoDateTime24(record.updatedAt)}`
+                        : null;
+                    },
+                    onSave: (key, text) =>
+                      guidance.onSave(key, toGuidanceTemplate(key, text, row, guidance.saved)),
+                    onReset: guidance.onReset,
+                  }
+                : undefined
+            }
             initialReason={
               rejecting === 'guide'
-                ? suggestGuidance(row)
+                ? suggestGuidance(row, guidance?.saved)
                 : confirmable
                   ? ''
                   : suggestRejectionReason(row)

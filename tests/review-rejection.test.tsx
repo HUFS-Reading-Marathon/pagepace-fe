@@ -20,6 +20,7 @@ import {
   reviewLength,
   suggestGuidance,
   suggestRejectionReason,
+  toGuidanceTemplate,
 } from '../src/types/adminReviewImport';
 
 const shortReview: ImportedReview = {
@@ -226,5 +227,47 @@ describe('검색어 입력', () => {
     expect(html).toContain('type="search"');
     expect(html).toContain('value="마녀를 잡아라"');
     expect(html).toContain('aria-label="서평 확인 대상 검색"');
+  });
+
+  it('관리자가 고쳐 저장한 보완 안내 문구(B안)가 이후 초안과 일괄 안내에 쓰인다', () => {
+    const early: ImportedReview = {
+      ...shortReview,
+      status: 'NO_CREDIT',
+      candidates: [],
+      warnings: [
+        '서평 작성일(2026-12-09)이 이 책의 첫 독서일지 제출일(2026-12-10)보다 앞서 확인할 수 없습니다.',
+      ],
+    };
+    // 작성란에서 A안을 고친 문장 → 이 행의 날짜·글자 수는 자리 표시로 되돌려 저장합니다.
+    const edited = suggestGuidance(early).replace('독서마라톤은', '[B안] 독서마라톤은');
+    const template = toGuidanceTemplate('early', edited, early);
+    expect(template).toContain('[B안]');
+    expect(template).toContain('첫 독서일지({첫 일지 날짜})');
+    expect(template).not.toContain('12월 10일');
+    const saved = {
+      early: { text: template, updatedBy: '담당자', updatedAt: '2026-12-11T14:00:00' },
+    };
+    // 다른 참가자(첫 일지 11월 3일)에게는 그 날짜로 채워집니다.
+    const other: ImportedReview = {
+      ...early,
+      id: 99,
+      warnings: [
+        '서평 작성일(2026-11-01)이 이 책의 첫 독서일지 제출일(2026-11-03)보다 앞서 확인할 수 없습니다.',
+      ],
+    };
+    expect(suggestGuidance(other, saved)).toContain('[B안]');
+    expect(suggestGuidance(other, saved)).toContain('첫 독서일지(11월 3일)');
+    const drafts = reviewGuidanceDrafts(other, saved);
+    expect(drafts.find((d) => d.key === 'early')?.customized).toBe(true);
+    expect(drafts.find((d) => d.key === 'short')?.customized).toBe(false);
+    // 글자 수 자리는 다른 숫자("200자")를 건드리지 않습니다.
+    const tiny: ImportedReview = { ...early, content: '짧음' };
+    const shortText = reviewGuidanceDrafts(tiny).find((d) => d.key === 'short')!.text;
+    expect(shortText).toContain('지금 서평은 2자로');
+    const shortTemplate = toGuidanceTemplate('short', shortText, tiny);
+    expect(shortTemplate).toContain('200자 이상');
+    expect(shortTemplate).toContain('지금 서평은 {서평 글자 수}자로');
+    // 저장본이 없으면 처음 문구(A안)입니다.
+    expect(suggestGuidance(other)).not.toContain('[B안]');
   });
 });
