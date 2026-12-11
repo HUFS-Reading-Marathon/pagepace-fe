@@ -6,7 +6,7 @@ import {
   bookInquiryWritePath,
   bookSearchInquiryHint,
 } from '../../pages/inquiries/bookInquiryState';
-import { selectVolume, type BookSearchResult } from '../../types/book';
+import { selectVolume, withReaderPages, type BookSearchResult } from '../../types/book';
 import BookCover from './BookCover';
 
 const SEARCH_MIN_LENGTH = 2;
@@ -177,38 +177,24 @@ function BookSearchField({
                     className="reading-book-search-volumes"
                     aria-label={`${result.title} 권 선택`}
                   >
-                    {result.volumes.map((volume) => {
-                      const selectable = !!volume.pageCount || inquiryLookup;
-                      return (
-                        <li key={volume.volume}>
-                          <button
-                            type="button"
-                            role="option"
-                            aria-selected="false"
-                            disabled={!selectable}
-                            onClick={() => onSelect(selectVolume(result, volume))}
-                          >
-                            <strong>{volume.volume}</strong>
-                            <span>{volume.title || result.title}</span>
-                            <small>
-                              {volume.pageCount
-                                ? `${volume.pageCount.toLocaleString()}쪽`
-                                : '쪽수 정보 없음'}
-                            </small>
-                          </button>
-                          {!selectable && (
-                            <Link
-                              className="reading-book-search-inquiry"
-                              to={bookInquiryWritePath('', selectVolume(result, volume))}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              문의 ↗
-                            </Link>
-                          )}
-                        </li>
-                      );
-                    })}
+                    {result.volumes.map((volume) => (
+                      <li key={volume.volume}>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected="false"
+                          onClick={() => onSelect(selectVolume(result, volume))}
+                        >
+                          <strong>{volume.volume}</strong>
+                          <span>{volume.title || result.title}</span>
+                          <small>
+                            {volume.pageCount
+                              ? `${volume.pageCount.toLocaleString()}쪽`
+                              : '쪽수 직접 입력'}
+                          </small>
+                        </button>
+                      </li>
+                    ))}
                   </ul>
                 </div>
               ) : (
@@ -216,7 +202,7 @@ function BookSearchField({
                   <button
                     type="button"
                     className="reading-book-search-result"
-                    onClick={() => onSelect(result)}
+                    onClick={() => onSelect(result.ebook ? withReaderPages(result) : result)}
                     disabled={!result.pageCount && !result.ebook && !inquiryLookup}
                     role="option"
                     aria-selected="false"

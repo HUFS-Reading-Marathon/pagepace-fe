@@ -63,6 +63,25 @@ describe('세트 권별 선택과 전자책', () => {
       ),
     ).toBe('');
   });
+
+  it('도서관 목록에 쪽수가 없는 권도 고를 수 있고, 전체 쪽수를 입력하면 기록할 수 있다', () => {
+    const toji = selectVolume(
+      { ...dune, libraryBookId: 41, title: '토지' },
+      { volume: 'v.3', title: null, pageCount: null, isbn: null, callNo: null },
+    );
+    expect(toji.readerPages).toBe(true);
+    expect(selectVolume(dune, dune.volumes![0]).readerPages).toBe(false);
+    expect(readingLogInputError([{ selectedBook: toji, readPages: '30' }], 30, null)).toContain(
+      '마지막 쪽 번호',
+    );
+    expect(
+      readingLogInputError(
+        [{ selectedBook: { ...toji, pageCount: 412 }, readPages: '30' }],
+        30,
+        null,
+      ),
+    ).toBe('');
+  });
 });
 
 describe('관리자 직접 등록과 안내 메일 선택', () => {

@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { getApiErrorMessage } from '../../../api/apiClient';
-import { searchBooks } from '../../../api/bookApi';
+import { getPrintPages, searchBooks } from '../../../api/bookApi';
 import type { BookRequest, ManualLogEntry } from '../../../api/bookRequestApi';
 import {
   bookIdentityKey,
@@ -94,6 +94,13 @@ export default function ManualLogPanel({
   const choose = (book: BookSearchResult) => {
     setSelected(book);
     setTotal(book.pageCount ? String(book.pageCount) : '');
+    // 쪽수 없는 권·전자책은 같은 ISBN 종이책의 쪽수를 찾아 채웁니다(못 찾으면 직접 입력).
+    if (!book.pageCount && book.isbn)
+      getPrintPages(book.isbn)
+        .then((pages) => {
+          if (pages) setTotal((current) => current || String(pages));
+        })
+        .catch(() => undefined);
   };
 
   const pagesTooMany = positive(total) && positive(readPages) && Number(readPages) > Number(total);
@@ -246,7 +253,9 @@ export default function ManualLogPanel({
                     </span>
                   </span>
                   <span className="book-request-process__meta">
-                    {book.pageCount ? `${book.pageCount.toLocaleString('ko-KR')}쪽` : '쪽수 없음'}
+                    {book.pageCount
+                      ? `${book.pageCount.toLocaleString('ko-KR')}쪽`
+                      : '쪽수 직접 입력'}
                     {book.callNo && <small>{book.callNo}</small>}
                   </span>
                 </label>

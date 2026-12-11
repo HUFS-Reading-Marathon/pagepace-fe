@@ -3,7 +3,10 @@ import { sameBook, type BookSearchResult } from '../../types/book';
 import type { ParticipantBook } from '../../types/readingLog';
 
 type LogBookInput = {
-  selectedBook: Pick<BookSearchResult, 'libraryBookId' | 'pageCount' | 'volume' | 'ebook'> | null;
+  selectedBook: Pick<
+    BookSearchResult,
+    'libraryBookId' | 'pageCount' | 'volume' | 'ebook' | 'readerPages'
+  > | null;
   readPages: string;
 };
 
@@ -24,6 +27,8 @@ export function readingLogInputError(
       return `${label}에 오늘 읽은 쪽수를 1 이상의 정수로 입력해 주세요.`;
     if (selectedBook.ebook && !selectedBook.pageCount)
       return `${label}은 전자책입니다. 전자책 뷰어에 표시된 전체 쪽수를 입력해 주세요.`;
+    if (selectedBook.readerPages && !selectedBook.pageCount)
+      return `${label}은 도서관 목록에 쪽수가 없습니다. 책의 마지막 쪽 번호를 전체 쪽수로 입력해 주세요.`;
     const limit =
       currentBook && sameBook(currentBook, selectedBook)
         ? currentBook.remainingPages

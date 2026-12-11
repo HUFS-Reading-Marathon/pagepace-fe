@@ -49,6 +49,7 @@
 }
 .roster-heading-actions select,
 .roster-sheet select,
+.roster-footer select,
 .roster-filters input,
 .roster-detail textarea {
   min-width: 0;

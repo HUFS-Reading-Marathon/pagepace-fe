@@ -160,8 +160,13 @@ function SubmittedBook({
           <dt>책 전체</dt>
           <dd>
             {book.totalBookPages.toLocaleString('ko-KR')}쪽
-            {book.ebook && (
-              <small className="log-review__self-reported"> 전자책 · 참가자 입력</small>
+            {(book.ebook || book.readerPages) && (
+              <small className="log-review__self-reported">
+                {' '}
+                {[book.ebook && '전자책', book.readerPages && '참가자 입력']
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
             )}
           </dd>
         </div>

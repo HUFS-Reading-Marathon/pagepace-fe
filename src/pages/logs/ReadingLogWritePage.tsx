@@ -21,6 +21,7 @@ import {
   updateReadingLog,
 } from '../../api/readingLogApi';
 import { bookIdentityKey, sameBook, type BookSearchResult } from '../../types/book';
+import { getPrintPages } from '../../api/bookApi';
 import type { MyParticipation } from '../../types/participation';
 import type { ParticipantBook, ReadingLog, ReviewTargetBook } from '../../types/readingLog';
 import { formatPreciseDistance, getProgressPercent, getCreditedPages } from '../../utils/reading';
@@ -137,6 +138,7 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
               thumbnailUrl: savedBook.coverImageUrl,
               volume: savedBook.volume ?? null,
               ebook: !!savedBook.ebook,
+              readerPages: !!savedBook.readerPages,
             },
           })),
         );
@@ -192,6 +194,29 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
 
   const updateBook = (id: number, changes: Partial<BookEntry>) => {
     setBooks((current) => current.map((book) => (book.id === id ? { ...book, ...changes } : book)));
+  };
+
+  // 쪽수 없는 책은 같은 ISBN 종이책의 쪽수를 도서관에서 찾아 채웁니다. 없으면 참가자가 입력합니다.
+  const selectBook = (id: number, selectedBook: BookSearchResult) => {
+    updateBook(id, { query: selectedBook.title, selectedBook });
+    if (!selectedBook.readerPages || !selectedBook.isbn) return;
+    getPrintPages(selectedBook.isbn)
+      .then((pages) => {
+        if (!pages || !mounted.current) return;
+        setBooks((current) =>
+          current.map((book) =>
+            book.id === id &&
+            sameBook(book.selectedBook, selectedBook) &&
+            !book.selectedBook!.pageCount
+              ? {
+                  ...book,
+                  selectedBook: { ...book.selectedBook!, pageCount: pages, readerPages: false },
+                }
+              : book,
+          ),
+        );
+      })
+      .catch(() => undefined);
   };
 
   const loadCurrentReadingBook = () => {
@@ -263,6 +288,7 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
           readPages: Number(book.readPages),
           volume: book.selectedBook!.volume ?? null,
           ebook: !!book.selectedBook!.ebook,
+          readerPages: !!book.selectedBook!.readerPages,
         })),
       };
       const saved = editingLogId
@@ -445,12 +471,7 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                         onQueryChange={(query) =>
                           updateBook(book.id, { query, selectedBook: null })
                         }
-                        onSelect={(selectedBook) =>
-                          updateBook(book.id, {
-                            query: selectedBook.title,
-                            selectedBook,
-                          })
-                        }
+                        onSelect={(selectedBook) => selectBook(book.id, selectedBook)}
                       />
 
                       <label className="reading-log-field reading-book-read-pages">
@@ -500,10 +521,11 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                             {book.selectedBook.author || '저자 미상'}
                             {book.selectedBook.publisher ? ` · ${book.selectedBook.publisher}` : ''}
                           </p>
-                          {book.selectedBook.ebook && !matchedCurrentBook && (
+                          {book.selectedBook.readerPages && !matchedCurrentBook && (
                             <label className="reading-log-field reading-book-ebook-pages">
                               <span>
-                                전자책 전체 쪽수 <em>*</em>
+                                {book.selectedBook.ebook ? '전자책 전체 쪽수' : '이 책의 전체 쪽수'}{' '}
+                                <em>*</em>
                               </span>
                               <div className="reading-log-number-input">
                                 <input
@@ -519,13 +541,19 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                                       },
                                     })
                                   }
-                                  placeholder="뷰어의 마지막 쪽"
+                                  placeholder={
+                                    book.selectedBook.ebook
+                                      ? '뷰어의 마지막 쪽'
+                                      : '책의 마지막 쪽 번호'
+                                  }
                                 />
                                 <span>쪽</span>
                               </div>
                               <small>
-                                전자책 뷰어에 표시된 전체 쪽수를 적어 주세요. 관리자가 승인할 때
-                                확인합니다.
+                                {book.selectedBook.ebook
+                                  ? '전자책 뷰어에 표시된 전체 쪽수를 적어 주세요.'
+                                  : '도서관 목록에 이 권의 쪽수가 없습니다. 책의 마지막 쪽 번호를 적어 주세요.'}{' '}
+                                관리자가 승인할 때 확인합니다.
                               </small>
                             </label>
                           )}
