@@ -36,6 +36,17 @@ export async function lookupReviewBook(book: ReviewBook, signal: AbortSignal) {
   return null;
 }
 
+/** 같은 ISBN의 종이책을 도서관이 소장하면 그 쪽수(전자책·쪽수 없는 세트의 한 권). */
+export async function getPrintPages(isbn: string, signal?: AbortSignal) {
+  const query = new URLSearchParams({ isbn });
+  return (
+    (await apiRequest<number | null>('/api/books/print-pages?' + query, {
+      method: 'GET',
+      signal,
+    })) ?? null
+  );
+}
+
 export async function getBookThumbnail(isbn: string, signal?: AbortSignal) {
   const query = new URLSearchParams({ isbn });
   const thumbnail = await apiRequest<{ thumbnailUrl: string | null }>(

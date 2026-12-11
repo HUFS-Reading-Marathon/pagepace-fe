@@ -59,6 +59,7 @@ describe('서평 개별 확인 목록 필터', () => {
     expect(ids({ filter: 'all' })).toEqual([1, 2, 3]);
     expect(reviewFilterCounts([target, verified, noDate])).toEqual({
       pending: 2,
+      rejected: 0,
       verified: 1,
       all: 3,
     });
@@ -85,7 +86,7 @@ describe('서평 개별 확인 표', () => {
         page={0}
         pageSize={20}
         search={INITIAL_REVIEW_SEARCH}
-        counts={{ pending: 2, verified: 1, all: 3 }}
+        counts={{ pending: 2, rejected: 0, verified: 1, all: 3 }}
         loading={false}
         busy={false}
         error=""
@@ -133,7 +134,7 @@ describe('서평 개별 확인 표', () => {
       search: { ...INITIAL_REVIEW_SEARCH, filter: 'verified' },
     });
     expect(html).toContain('>상세 보기</a>');
-    expect(html).toContain('data-verified="true">확인 완료');
+    expect(html).toContain('data-state="verified">확인 완료');
     expect(html).toContain('<small>확인 </small>2026-11-21 09:00');
   });
 

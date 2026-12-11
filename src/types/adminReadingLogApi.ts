@@ -23,6 +23,12 @@ export type AdminReadingLogBookResponse = {
   pageExceeded: boolean;
   warningMessage: string | null;
   displayOrder: number;
+  /** 세트 자료의 권(v.1 ...) */
+  volume?: string | null;
+  /** 도서관 전자책 */
+  ebook?: boolean;
+  /** 도서관 목록에 쪽수가 없어 전체 쪽수를 참가자가 입력했습니다. */
+  readerPages?: boolean;
 };
 
 export type AdminReadingLogResponse = {

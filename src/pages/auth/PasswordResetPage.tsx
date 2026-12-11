@@ -52,13 +52,15 @@ function PasswordResetPage() {
       return;
     }
 
-    if (
-      !newPassword.trim() ||
-      newPassword.length < 8 ||
-      new TextEncoder().encode(newPassword).length > 72
-    ) {
+    if (!newPassword.trim() || newPassword.length < 8) {
       setIsError(true);
-      setMessage('새 비밀번호는 8자 이상, 최대 72바이트까지 입력해 주세요.');
+      setMessage('새 비밀번호는 8자 이상 입력해 주세요.');
+      return;
+    }
+    // 암호화 방식의 한도(UTF-8 72바이트). 영문·숫자는 72자, 한글은 24자 정도입니다.
+    if (new TextEncoder().encode(newPassword).length > 72) {
+      setIsError(true);
+      setMessage('비밀번호가 너무 깁니다. 조금 더 짧게 입력해 주세요.');
       return;
     }
     if (newPassword !== passwordConfirm) {
@@ -166,7 +168,7 @@ function PasswordResetPage() {
                   onChange={(e) => setNewPassword(e.target.value)}
                 />
                 <p id="reset-password-guide" className="auth-field-help">
-                  8자 이상으로 입력해 주세요. 숫자만 사용해도 됩니다. 최대 72바이트입니다.
+                  8자 이상 입력해 주세요. 영문, 숫자, 특수문자를 자유롭게 사용할 수 있습니다.
                 </p>
               </div>
               <div className="auth-form-group">

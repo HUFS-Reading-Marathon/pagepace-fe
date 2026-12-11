@@ -217,7 +217,7 @@ describe('대량 서평 개별 확인', () => {
 
   it('확인 완료가 많아도 기본 목록은 확인 대기만 보여 주고 건수를 나눠 센다', () => {
     const counts = reviewFilterCounts(targets);
-    expect(counts).toEqual({ pending: 120, verified: 480, all: 600 });
+    expect(counts).toEqual({ pending: 120, rejected: 0, verified: 480, all: 600 });
     const rows = visibleReviewTargets(targets, INITIAL_REVIEW_SEARCH);
     expect(rows).toHaveLength(120);
     expect(rows.every((row) => !row.reviewVerified)).toBe(true);

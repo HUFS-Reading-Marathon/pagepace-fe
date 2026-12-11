@@ -106,15 +106,15 @@
 }
 .admin-operations__queues {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
   margin-top: 20px;
 }
 .admin-operations__queue {
   display: flex;
   min-width: 0;
-  min-height: 128px;
-  padding: 20px;
+  min-height: 116px;
+  padding: 18px;
   flex-direction: column;
   justify-content: space-between;
   gap: 16px;
@@ -159,7 +159,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--ink);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: var(--admin-fw-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -172,7 +172,7 @@
 }
 .admin-operations__queue-count {
   color: var(--navy-strong);
-  font-size: 32px;
+  font-size: 30px;
   font-variant-numeric: tabular-nums;
   font-weight: var(--admin-fw-semibold);
   line-height: 1;
@@ -287,8 +287,14 @@
     padding: 18px;
   }
 }
-/* 세 카드가 각각 약 200px보다 좁아지면(제목이 잘리기 전) 한 줄에 하나씩 둡니다. */
-@container admin-operations (max-width: 640px) {
+/* 네 카드가 각각 약 180px보다 좁아지면 2열로 둡니다. */
+@container admin-operations (max-width: 820px) {
+  .admin-operations__queues {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* 두 카드도 좁아지면(제목이 잘리기 전) 한 줄에 하나씩 둡니다. */
+@container admin-operations (max-width: 440px) {
   .admin-operations__queues {
     grid-template-columns: 1fr;
     gap: 12px;

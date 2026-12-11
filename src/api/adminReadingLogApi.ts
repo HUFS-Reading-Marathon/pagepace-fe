@@ -4,6 +4,7 @@ import type {
   RejectAdminReadingLogRequest,
 } from '../types/adminReadingLogApi';
 import { ApiError, apiRequest } from './apiClient';
+import type { ReviewRejection } from './reviewRejectionApi';
 
 const ADMIN_READING_LOGS_PATH = '/api/admin/reading-logs';
 
@@ -28,6 +29,8 @@ export type AdminReviewTarget = ReviewLogCounts & {
   reviewSubmittedAt: string | null;
   reviewVerified: boolean;
   reviewVerifiedAt: string | null;
+  /** 미승인(사유 안내) 중이면 그 기록. 참가자가 고친 서평이 인정되면 사라집니다. */
+  rejection?: ReviewRejection | null;
 };
 
 /**

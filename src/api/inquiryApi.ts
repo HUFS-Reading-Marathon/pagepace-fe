@@ -16,6 +16,8 @@ export type Inquiry = {
   answer: string | null;
   publicEntry: boolean;
   authorName: string | null;
+  /** 관리자 화면에서만 옵니다(독서일지 직접 등록 연결). */
+  authorStudentNo?: string | null;
   createdAt: string;
   answeredAt: string | null;
   version: number;

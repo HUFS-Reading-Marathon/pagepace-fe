@@ -21,6 +21,10 @@ export type ReadingLogBookRequest = {
   callNo: string | null;
   totalBookPages: number;
   readPages: number;
+  volume?: string | null;
+  ebook?: boolean;
+  /** 전체 쪽수를 참가자가 직접 입력했습니다. */
+  readerPages?: boolean;
 };
 
 export type ReadingLogBook = ReadingLogBookRequest & {
@@ -84,4 +88,6 @@ export type ParticipantBook = {
   reviewCompleted: boolean;
   reviewVerified: boolean;
   creditedReadPages: number;
+  volume?: string | null;
+  ebook?: boolean;
 };

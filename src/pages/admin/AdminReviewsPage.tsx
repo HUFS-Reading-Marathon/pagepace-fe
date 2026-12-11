@@ -15,6 +15,8 @@ import {
   INITIAL_REVIEW_SEARCH,
   readReviewListState,
   reviewFilterCounts,
+  reviewTargetState,
+  REVIEW_FILTER_LABELS,
   visibleReviewTargets,
   writeReviewListState,
   type ReviewListState,
@@ -34,6 +36,10 @@ import {
   type AdminReviewTarget,
 } from '../../api/adminReadingLogApi';
 import { canVerifyReview } from '../../types/adminReviewImport';
+import { cancelReviewRejection, rejectReviewTarget } from '../../api/reviewRejectionApi';
+import { sendNoticeMail } from '../../api/noticeMailApi';
+import NoticeMailLine from '../../components/admin/mail/NoticeMailLine';
+import ReviewRejectionForm from '../../components/admin/reviews/ReviewRejectionForm';
 import { METERS_PER_PAGE } from '../../constants/reading';
 import type { AdminEvent } from '../../types/adminEvent';
 import { formatKoDateTime24 } from '../../utils/date';
@@ -108,6 +114,8 @@ function AdminReviews({
   const [targets, setTargets] = useState<AdminReviewTarget[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [verifyingId, setVerifyingId] = useState<number | null>(null);
+  /** 미승인 사유를 입력 중인 대상 */
+  const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [error, setError] = useState('');
   // 개별 확인 목록(review-targets) 조회 실패. 빈 목록과 구분하고, 마지막으로 받은 목록은 유지합니다.
   const [queueError, setQueueError] = useState('');
@@ -410,6 +418,14 @@ function AdminReviews({
       return;
     }
 
+    await finishAndAdvance(target, done, beforeIds);
+  };
+
+  /**
+   * 처리(확인·미승인)에 성공한 뒤 목록을 다시 받고, 확인 대기 목록에서 자동 이동이 켜져 있으면 같은 조건의
+   * 다음 대기 서평으로 옮깁니다. 남은 대상이 없으면 목록으로 돌아갑니다.
+   */
+  const finishAndAdvance = async (target: AdminReviewTarget, done: string, beforeIds: number[]) => {
     const fresh = await refreshReviews(target.studentNo);
     manualBusy.current = false;
     setVerifyingId(null);
@@ -444,6 +460,60 @@ function AdminReviews({
     }
   };
 
+  /** 미승인: 사유를 참가자에게 안내하고, 이 대상은 확인 대기에서 미승인으로 옮겨 갑니다. */
+  const reject = async (target: AdminReviewTarget, reason: string, notify: boolean) => {
+    if (eventId === null || eventLocked || manualBusy.current) return;
+    manualBusy.current = true;
+    const beforeIds = visibleTargets.map((item) => item.participantBookId);
+    setVerifyingId(target.participantBookId);
+    setActionError('');
+    setFeedbackMessage('');
+    setDetailFeedback(null);
+    let mailNote = '';
+    try {
+      const rejection = await rejectReviewTarget(target.participantBookId, reason);
+      if (notify) {
+        mailNote = await sendNoticeMail('REVIEW_REJECTION', rejection.id).then(
+          () => ' 안내 메일도 보냅니다.',
+          () => ' 안내 메일은 요청하지 못했습니다. 미승인 기록에서 다시 보내 주세요.',
+        );
+      }
+    } catch (requestError) {
+      setActionError(getApiErrorMessage(requestError, '미승인 처리에 실패했습니다.'));
+      manualBusy.current = false;
+      setVerifyingId(null);
+      return;
+    }
+    setRejectingId(null);
+    setEvidence(EMPTY_EVIDENCE);
+    await finishAndAdvance(
+      target,
+      `${target.userName} 님에게 “${target.bookTitle}” 서평의 미승인 사유를 안내했습니다.${mailNote}`,
+      beforeIds,
+    );
+  };
+
+  const cancelRejection = async (target: AdminReviewTarget) => {
+    if (!target.rejection || manualBusy.current) return;
+    manualBusy.current = true;
+    setVerifyingId(target.participantBookId);
+    setActionError('');
+    try {
+      await cancelReviewRejection(target.rejection.id);
+      await refreshReviews(target.studentNo);
+      setDetailFeedback({
+        targetId: target.participantBookId,
+        tone: 'success',
+        text: '미승인을 취소했습니다. 참가자 안내에서도 사라지고 확인 대기로 돌아갑니다.',
+      });
+    } catch (requestError) {
+      setActionError(getApiErrorMessage(requestError, '미승인을 취소하지 못했습니다.'));
+    } finally {
+      manualBusy.current = false;
+      setVerifyingId(null);
+    }
+  };
+
   const renderPanel = () => {
     if (!activeTarget) return null;
 
@@ -459,11 +529,8 @@ function AdminReviews({
               <small className="admin-reviews__student">{activeTarget.studentNo}</small>
             </h2>
           </div>
-          <span
-            className="review-detail__status"
-            data-verified={activeTarget.reviewVerified || undefined}
-          >
-            {activeTarget.reviewVerified ? '확인 완료' : '확인 대기'}
+          <span className="review-detail__status" data-state={reviewTargetState(activeTarget)}>
+            {REVIEW_FILTER_LABELS[reviewTargetState(activeTarget)]}
           </span>
         </header>
 
@@ -488,6 +555,30 @@ function AdminReviews({
               <span className="admin-reviews__no-link">서평 링크 없음</span>
             )}
           </div>
+
+          {activeTarget.rejection && !activeTarget.reviewVerified && (
+            <section className="admin-review-detail__section" aria-label="미승인 기록">
+              <div className="admin-review-detail__rejection">
+                <p>{activeTarget.rejection.reason}</p>
+                <small>
+                  미승인 · {activeTarget.rejection.rejectedBy} ·{' '}
+                  {formatKoDateTime24(activeTarget.rejection.rejectedAt)} · 참가자의 나의 현황에
+                  안내 중
+                </small>
+                <NoticeMailLine kind="REVIEW_REJECTION" targetId={activeTarget.rejection.id} />
+                {!eventLocked && (
+                  <button
+                    type="button"
+                    className="admin-button"
+                    disabled={verifyingId !== null || importBusy}
+                    onClick={() => void cancelRejection(activeTarget)}
+                  >
+                    미승인 취소
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
 
           <ApprovedBookLogs
             key={activeTarget.participantBookId}
@@ -563,6 +654,16 @@ function AdminReviews({
             </section>
           )}
 
+          {rejectingId === activeTarget.participantBookId && (
+            <ReviewRejectionForm
+              key={activeTarget.participantBookId}
+              idPrefix={`reviewTarget${activeTarget.participantBookId}`}
+              busy={verifyingId !== null || importBusy}
+              onCancel={() => setRejectingId(null)}
+              onSubmit={(reason, notify) => reject(activeTarget, reason, notify)}
+            />
+          )}
+
           <EvidenceHistory
             key={activeTarget.participantBookId + '-' + String(activeTarget.reviewVerified)}
             bookId={activeTarget.participantBookId}
@@ -611,6 +712,23 @@ function AdminReviews({
                 />
                 처리 후 다음 대기 서평으로 이동
               </label>
+            )}
+            {!activeTarget.rejection && !eventLocked && (
+              <button
+                type="button"
+                className="admin-button"
+                disabled={verifyingId !== null || importBusy}
+                aria-expanded={rejectingId === activeTarget.participantBookId}
+                onClick={() =>
+                  setRejectingId((current) =>
+                    current === activeTarget.participantBookId
+                      ? null
+                      : activeTarget.participantBookId,
+                  )
+                }
+              >
+                미승인
+              </button>
             )}
             <button
               type="button"

@@ -20,7 +20,8 @@ import {
   getReviewTargetBooks,
   updateReadingLog,
 } from '../../api/readingLogApi';
-import type { BookSearchResult } from '../../types/book';
+import { bookIdentityKey, sameBook, type BookSearchResult } from '../../types/book';
+import { getPrintPages } from '../../api/bookApi';
 import type { MyParticipation } from '../../types/participation';
 import type { ParticipantBook, ReadingLog, ReviewTargetBook } from '../../types/readingLog';
 import { formatPreciseDistance, getProgressPercent, getCreditedPages } from '../../utils/reading';
@@ -44,8 +45,11 @@ type BookEntry = {
 const entrySnapshot = (books: Pick<BookEntry, 'selectedBook' | 'readPages'>[]) =>
   JSON.stringify(
     books
-      .map((book) => [book.selectedBook?.libraryBookId ?? null, book.readPages.trim()])
-      .filter(([libraryBookId, readPages]) => libraryBookId !== null || readPages),
+      .map((book) => [
+        book.selectedBook ? bookIdentityKey(book.selectedBook) : null,
+        book.readPages.trim(),
+      ])
+      .filter(([bookKey, readPages]) => bookKey !== null || readPages),
   );
 
 const createBookEntry = (): BookEntry => ({
@@ -85,6 +89,8 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
   const [showInputError, setShowInputError] = useState(false);
   // 같은 날 이미 제출한 일지가 있어 제출이 거절된 경우(log는 찾은 기존 일지, 못 찾으면 null)
   const [duplicate, setDuplicate] = useState<{ log: ReadingLog | null } | null>(null);
+  // 반려된 일지를 고칠 때 보여 줄 반려 사유
+  const [rejectionReason, setRejectionReason] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -106,10 +112,18 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
       if (!active) return;
       if (editingLog) {
         setReadingDate(editingLog.readingDate);
+        setRejectionReason(
+          editingLog.status === 'REJECTED'
+            ? editingLog.adminComment || '사유가 등록되지 않았습니다.'
+            : null,
+        );
         setSavedSnapshot(
           entrySnapshot(
             editingLog.books.map((savedBook) => ({
-              selectedBook: { libraryBookId: savedBook.libraryBookId } as BookSearchResult,
+              selectedBook: {
+                libraryBookId: savedBook.libraryBookId,
+                volume: savedBook.volume,
+              } as BookSearchResult,
               readPages: String(savedBook.readPages),
             })),
           ),
@@ -129,6 +143,9 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
               callNo: savedBook.callNo,
               libraries: [],
               thumbnailUrl: savedBook.coverImageUrl,
+              volume: savedBook.volume ?? null,
+              ebook: !!savedBook.ebook,
+              readerPages: !!savedBook.readerPages,
             },
           })),
         );
@@ -186,6 +203,29 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
     setBooks((current) => current.map((book) => (book.id === id ? { ...book, ...changes } : book)));
   };
 
+  // 쪽수 없는 책은 같은 ISBN 종이책의 쪽수를 도서관에서 찾아 채웁니다. 없으면 참가자가 입력합니다.
+  const selectBook = (id: number, selectedBook: BookSearchResult) => {
+    updateBook(id, { query: selectedBook.title, selectedBook });
+    if (!selectedBook.readerPages || !selectedBook.isbn) return;
+    getPrintPages(selectedBook.isbn)
+      .then((pages) => {
+        if (!pages || !mounted.current) return;
+        setBooks((current) =>
+          current.map((book) =>
+            book.id === id &&
+            sameBook(book.selectedBook, selectedBook) &&
+            !book.selectedBook!.pageCount
+              ? {
+                  ...book,
+                  selectedBook: { ...book.selectedBook!, pageCount: pages, readerPages: false },
+                }
+              : book,
+          ),
+        );
+      })
+      .catch(() => undefined);
+  };
+
   const loadCurrentReadingBook = () => {
     if (!currentReadingBook) return;
 
@@ -199,11 +239,12 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
       callNo: currentReadingBook.callNo,
       libraries: [],
       thumbnailUrl: currentReadingBook.coverImageUrl,
+      volume: currentReadingBook.volume ?? null,
+      ebook: !!currentReadingBook.ebook,
     };
 
     setBooks((current) => {
-      if (current.some((book) => book.selectedBook?.libraryBookId === selectedBook.libraryBookId))
-        return current;
+      if (current.some((book) => sameBook(book.selectedBook, selectedBook))) return current;
       const emptyBook = current.find((book) => !book.selectedBook && !book.query.trim());
       if (emptyBook) {
         return current.map((book) =>
@@ -252,6 +293,9 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
           callNo: book.selectedBook!.callNo,
           totalBookPages: book.selectedBook!.pageCount!,
           readPages: Number(book.readPages),
+          volume: book.selectedBook!.volume ?? null,
+          ebook: !!book.selectedBook!.ebook,
+          readerPages: !!book.selectedBook!.readerPages,
         })),
       };
       const saved = editingLogId
@@ -341,6 +385,15 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
       <div className="reading-workspace reading-log-write-layout">
         <section className="reading-log-card reading-log-write-main">
           <form onSubmit={handleSubmit}>
+            {rejectionReason && (
+              <section className="reading-detail-comment reading-log-rejection">
+                <span>반려 사유</span>
+                <p>{rejectionReason}</p>
+                <p className="reading-log-rejection-help">
+                  내용을 고쳐 저장하면 다시 검토를 요청합니다.
+                </p>
+              </section>
+            )}
             {!editingLogId && currentReadingBook && (
               <div className="reading-current-book-guide">
                 <span className="reading-current-book-guide-icon" aria-hidden="true">
@@ -367,13 +420,9 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                   type="button"
                   className="reading-current-book-load"
                   onClick={loadCurrentReadingBook}
-                  disabled={books.some(
-                    (book) => book.selectedBook?.libraryBookId === currentReadingBook.libraryBookId,
-                  )}
+                  disabled={books.some((book) => sameBook(book.selectedBook, currentReadingBook))}
                 >
-                  {books.some(
-                    (book) => book.selectedBook?.libraryBookId === currentReadingBook.libraryBookId,
-                  )
+                  {books.some((book) => sameBook(book.selectedBook, currentReadingBook))
                     ? '불러옴'
                     : '읽던 책 불러오기'}
                 </button>
@@ -393,8 +442,7 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
               {books.map((book, index) => {
                 const totalPages = book.selectedBook?.pageCount ?? 0;
                 const matchedCurrentBook =
-                  !editingLogId &&
-                  currentReadingBook?.libraryBookId === book.selectedBook?.libraryBookId
+                  !editingLogId && sameBook(currentReadingBook, book.selectedBook)
                     ? currentReadingBook
                     : null;
                 const otherBooksPages = books.reduce(
@@ -439,12 +487,7 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                         onQueryChange={(query) =>
                           updateBook(book.id, { query, selectedBook: null })
                         }
-                        onSelect={(selectedBook) =>
-                          updateBook(book.id, {
-                            query: selectedBook.title,
-                            selectedBook,
-                          })
-                        }
+                        onSelect={(selectedBook) => selectBook(book.id, selectedBook)}
                       />
 
                       <label className="reading-log-field reading-book-read-pages">
@@ -494,10 +537,49 @@ function ReadingLogEditor({ editingLogId }: { editingLogId: number | null }) {
                             {book.selectedBook.author || '저자 미상'}
                             {book.selectedBook.publisher ? ` · ${book.selectedBook.publisher}` : ''}
                           </p>
+                          {book.selectedBook.readerPages && !matchedCurrentBook && (
+                            <label className="reading-log-field reading-book-ebook-pages">
+                              <span>
+                                {book.selectedBook.ebook ? '전자책 전체 쪽수' : '이 책의 전체 쪽수'}{' '}
+                                <em>*</em>
+                              </span>
+                              <div className="reading-log-number-input">
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min="1"
+                                  value={book.selectedBook.pageCount ?? ''}
+                                  onChange={(event) =>
+                                    updateBook(book.id, {
+                                      selectedBook: {
+                                        ...book.selectedBook!,
+                                        pageCount: Number(event.target.value) || null,
+                                      },
+                                    })
+                                  }
+                                  placeholder={
+                                    book.selectedBook.ebook
+                                      ? '뷰어의 마지막 쪽'
+                                      : '책의 마지막 쪽 번호'
+                                  }
+                                />
+                                <span>쪽</span>
+                              </div>
+                              <small>
+                                {book.selectedBook.ebook
+                                  ? '전자책 뷰어에 표시된 전체 쪽수를 적어 주세요.'
+                                  : '도서관 목록에 이 권의 쪽수가 없습니다. 책의 마지막 쪽 번호를 적어 주세요.'}{' '}
+                                관리자가 승인할 때 확인합니다.
+                              </small>
+                            </label>
+                          )}
                           <dl>
                             <div>
                               <dt>전체 페이지</dt>
-                              <dd>{totalPages.toLocaleString()}쪽</dd>
+                              <dd>
+                                {totalPages ? `${totalPages.toLocaleString()}쪽` : '입력 필요'}
+                                {book.selectedBook.ebook ? ' · 전자책' : ''}
+                              </dd>
                             </div>
                             {matchedCurrentBook && (
                               <div>

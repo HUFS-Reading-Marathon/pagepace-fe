@@ -8,8 +8,15 @@ import {
   type SortState,
 } from '../table/sorting';
 
-/** 개별 확인 목록 상태 필터. 서버의 reviewVerified 값만 씁니다. */
-export type ReviewFilter = 'pending' | 'verified' | 'all';
+/** 개별 확인 목록 상태 필터. 미승인(사유 안내)한 대상은 확인 대기에서 빼고 따로 봅니다. */
+export type ReviewFilter = 'pending' | 'rejected' | 'verified' | 'all';
+
+/** 대상의 처리 상태 */
+export function reviewTargetState(target: AdminReviewTarget): Exclude<ReviewFilter, 'all'> {
+  if (target.reviewVerified) return 'verified';
+  return target.rejection ? 'rejected' : 'pending';
+}
+const STATE_ORDER = ['pending', 'rejected', 'verified'];
 /** 정렬할 수 있는 컬럼(순번·확인 버튼 제외) */
 export const REVIEW_SORT_COLUMNS = {
   userName: '이름',
@@ -38,8 +45,8 @@ function reviewSortValue(target: AdminReviewTarget, column: ReviewSortColumn) {
     case 'date':
       return timeValue(target.reviewSubmittedAt ?? target.reviewVerifiedAt);
     case 'status':
-      // 확인 대기 → 확인 완료
-      return target.reviewVerified ? 1 : 0;
+      // 확인 대기 → 미승인 → 확인 완료
+      return STATE_ORDER.indexOf(reviewTargetState(target));
     default:
       return target[column]?.trim() ?? '';
   }
@@ -47,6 +54,7 @@ function reviewSortValue(target: AdminReviewTarget, column: ReviewSortColumn) {
 
 export const REVIEW_FILTER_LABELS: Record<ReviewFilter, string> = {
   pending: '확인 대기',
+  rejected: '미승인',
   verified: '확인 완료',
   all: '전체',
 };
@@ -57,8 +65,11 @@ export const INITIAL_REVIEW_SEARCH: ReviewSearch = {
 };
 
 export function reviewFilterCounts(targets: AdminReviewTarget[]) {
-  const pending = targets.filter((target) => !target.reviewVerified).length;
-  return { pending, verified: targets.length - pending, all: targets.length };
+  const counts = { pending: 0, rejected: 0, verified: 0, all: targets.length };
+  targets.forEach((target) => {
+    counts[reviewTargetState(target)] += 1;
+  });
+  return counts;
 }
 
 /**
@@ -72,13 +83,7 @@ export function visibleReviewTargets(
 ) {
   const keyword = query.trim().toLowerCase();
   const filtered = targets
-    .filter((target) =>
-      filter === 'all'
-        ? true
-        : filter === 'pending'
-          ? !target.reviewVerified
-          : target.reviewVerified,
-    )
+    .filter((target) => filter === 'all' || reviewTargetState(target) === filter)
     .filter(
       (target) =>
         !keyword ||

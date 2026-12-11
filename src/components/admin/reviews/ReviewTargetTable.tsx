@@ -9,10 +9,12 @@ import {
   REVIEW_FILTER_LABELS,
   REVIEW_SORT_COLUMNS,
   reviewDate,
+  reviewTargetState,
   type ReviewFilter,
   type ReviewSearch,
   type ReviewSortColumn,
 } from './reviewTargetFilters';
+import SearchInput from '../../forms/SearchInput';
 import '../../../styles/admin-participants.css';
 import './review-target-table.css';
 
@@ -92,7 +94,9 @@ export default function ReviewTargetTable({
           ? '확인 대기 중인 서평이 없습니다.'
           : search.filter === 'verified'
             ? '확인 완료된 서평이 없습니다.'
-            : '서평 확인 대상이 없습니다.';
+            : search.filter === 'rejected'
+              ? '미승인한 서평이 없습니다.'
+              : '서평 확인 대상이 없습니다.';
   return (
     <section className="review-targets roster-sheet" aria-label="서평 확인 대상 목록">
       {feedback && (
@@ -119,13 +123,12 @@ export default function ReviewTargetTable({
       </div>
       <div className="roster-filterline">
         <div className="roster-filters" role="search" aria-label="서평 확인 대상 검색 조건">
-          <input
-            type="search"
+          <SearchInput
             aria-label="서평 확인 대상 검색"
             placeholder="이름, 학번, 도서명, 저자 검색"
             value={search.query}
             disabled={busy}
-            onChange={(e) => onSearch({ query: e.target.value })}
+            onValueChange={(query) => onSearch({ query })}
           />
           <label>
             상태
@@ -233,8 +236,8 @@ export default function ReviewTargetTable({
                         <span title="참가자 서평 알림 없음">알림 없음</span>
                       )}
                     </td>
-                    <td data-column="status" data-verified={target.reviewVerified || undefined}>
-                      {target.reviewVerified ? '확인 완료' : '확인 대기'}
+                    <td data-column="status" data-state={reviewTargetState(target)}>
+                      {REVIEW_FILTER_LABELS[reviewTargetState(target)]}
                     </td>
                     <td data-column="distance">
                       {target.distanceToCreditMeter.toLocaleString('ko-KR')}m

@@ -27,7 +27,7 @@ export const DEFAULT_REVIEW_IMPORT_SORT: ReviewImportSort = {
 
 /** 보기마다 표에 나오는 정렬 컬럼과 제목(체크박스·상세 버튼 제외, 표시 순서대로) */
 export const REVIEW_IMPORT_SORT_COLUMNS: Record<
-  Exclude<ReviewImportView, 'excluded'>,
+  ReviewImportView,
   [ReviewImportSortColumn, string][]
 > = {
   ready: [
@@ -60,9 +60,15 @@ export const REVIEW_IMPORT_SORT_COLUMNS: Record<
     ['status', '상태'],
     ['reason', '사유'],
   ],
+  rejected: [
+    ['sourceRow', '엑셀 행'],
+    ['memberName', '작성자'],
+    ['bookTitle', '서평 도서'],
+    ['reason', '안내한 사유'],
+  ],
 };
 
-/** 상태 순서: 대조 결과 보기 순서(반영 가능 → 확인 필요 → 처리 완료 → 반영 불가 → 비참가자) */
+/** 상태 순서: 대조 결과 보기 순서(반영 가능 → 확인 필요 → 처리 완료 → 반영 불가 → 미승인) */
 const STATUS_ORDER = REVIEW_IMPORT_VIEWS.flatMap((view) => view.statuses);
 
 function importSortValue(row: ImportedReview, column: ReviewImportSortColumn) {
@@ -76,7 +82,7 @@ function importSortValue(row: ImportedReview, column: ReviewImportSortColumn) {
     case 'sourceUpdatedAt':
       return timeValue(row.sourceUpdatedAt);
     case 'reason':
-      return row.warnings[0];
+      return row.rejection?.reason ?? row.warnings[0];
     // 후보 도서가 여러 권이라 아직 정해지지 않은 행은 값이 없는 것으로 보고 마지막에 둡니다.
     case 'pages':
       return getDefaultCandidate(row)?.uncreditedPages;
@@ -91,7 +97,6 @@ function importSortValue(row: ImportedReview, column: ReviewImportSortColumn) {
 
 /** 보기에 없는 컬럼으로 정렬 중이면 기본 정렬로 돌립니다. */
 export function sortForView(sort: ReviewImportSort, view: ReviewImportView): ReviewImportSort {
-  if (view === 'excluded') return DEFAULT_REVIEW_IMPORT_SORT;
   return REVIEW_IMPORT_SORT_COLUMNS[view].some(([column]) => column === sort.column)
     ? sort
     : DEFAULT_REVIEW_IMPORT_SORT;

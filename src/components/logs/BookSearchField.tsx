@@ -6,7 +6,7 @@ import {
   bookInquiryWritePath,
   bookSearchInquiryHint,
 } from '../../pages/inquiries/bookInquiryState';
-import type { BookSearchResult } from '../../types/book';
+import { selectVolume, withReaderPages, type BookSearchResult } from '../../types/book';
 import BookCover from './BookCover';
 
 const SEARCH_MIN_LENGTH = 2;
@@ -154,48 +154,97 @@ function BookSearchField({
           {response.message ? (
             <p className="reading-book-search-empty">{response.message}</p>
           ) : (
-            response.results.map((result) => (
-              <div key={result.libraryBookId}>
-                <button
-                  type="button"
-                  className="reading-book-search-result"
-                  onClick={() => onSelect(result)}
-                  disabled={!result.pageCount && !inquiryLookup}
-                  role="option"
-                  aria-selected="false"
-                >
-                  <span className="reading-book-search-cover">
-                    <BookCover book={result} />
-                  </span>
-                  <span className="reading-book-search-copy">
-                    <strong>{result.title}</strong>
-                    <span>
-                      {result.author || '저자 미상'}
-                      {result.publisher ? ` · ${result.publisher}` : ''}
+            response.results.map((result) =>
+              result.volumes?.length ? (
+                <div key={result.libraryBookId} className="reading-book-search-set">
+                  <div className="reading-book-search-result reading-book-search-set-head">
+                    <span className="reading-book-search-cover">
+                      <BookCover book={result} />
                     </span>
-                    <small>
-                      {result.pageCount
-                        ? `${result.pageCount.toLocaleString()}쪽`
-                        : '전체 페이지 정보 없음'}
-                      {result.libraries.length > 0 ? ` · ${result.libraries.join(', ')}` : ''}
-                    </small>
-                  </span>
-                  <span className="reading-book-search-select">
-                    {result.pageCount || inquiryLookup ? '선택' : '선택 불가'}
-                  </span>
-                </button>
-                {!inquiryLookup && !result.pageCount && (
-                  <Link
-                    className="reading-book-search-inquiry"
-                    to={bookInquiryWritePath('', result)}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    <span className="reading-book-search-copy">
+                      <strong>{result.title}</strong>
+                      <span>
+                        {result.author || '저자 미상'}
+                        {result.publisher ? ` · ${result.publisher}` : ''}
+                      </span>
+                      <small>
+                        {result.volumes.length}권 세트 · 읽은 권을 골라 주세요
+                        {result.libraries.length > 0 ? ` · ${result.libraries.join(', ')}` : ''}
+                      </small>
+                    </span>
+                  </div>
+                  <ul
+                    className="reading-book-search-volumes"
+                    aria-label={`${result.title} 권 선택`}
                   >
-                    {result.title} 도서 문의하기 ↗
-                  </Link>
-                )}
-              </div>
-            ))
+                    {result.volumes.map((volume) => (
+                      <li key={volume.volume}>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected="false"
+                          onClick={() => onSelect(selectVolume(result, volume))}
+                        >
+                          <strong>{volume.volume}</strong>
+                          <span>{volume.title || result.title}</span>
+                          <small>
+                            {volume.pageCount
+                              ? `${volume.pageCount.toLocaleString()}쪽`
+                              : '쪽수 직접 입력'}
+                          </small>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <div key={result.libraryBookId}>
+                  <button
+                    type="button"
+                    className="reading-book-search-result"
+                    onClick={() => onSelect(result.ebook ? withReaderPages(result) : result)}
+                    disabled={!result.pageCount && !result.ebook && !inquiryLookup}
+                    role="option"
+                    aria-selected="false"
+                  >
+                    <span className="reading-book-search-cover">
+                      <BookCover book={result} />
+                    </span>
+                    <span className="reading-book-search-copy">
+                      <strong>
+                        {result.ebook && <em className="reading-book-ebook-tag">전자책</em>}
+                        {result.title}
+                      </strong>
+                      <span>
+                        {result.author || '저자 미상'}
+                        {result.publisher ? ` · ${result.publisher}` : ''}
+                      </span>
+                      <small>
+                        {result.ebook
+                          ? '도서관 전자책 · 전체 쪽수는 선택 후 직접 입력'
+                          : result.pageCount
+                            ? `${result.pageCount.toLocaleString()}쪽`
+                            : '전체 페이지 정보 없음'}
+                        {result.libraries.length > 0 ? ` · ${result.libraries.join(', ')}` : ''}
+                      </small>
+                    </span>
+                    <span className="reading-book-search-select">
+                      {result.pageCount || result.ebook || inquiryLookup ? '선택' : '선택 불가'}
+                    </span>
+                  </button>
+                  {!inquiryLookup && !result.pageCount && !result.ebook && (
+                    <Link
+                      className="reading-book-search-inquiry"
+                      to={bookInquiryWritePath('', result)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {result.title} 도서 문의하기 ↗
+                    </Link>
+                  )}
+                </div>
+              ),
+            )
           )}
         </div>
       )}

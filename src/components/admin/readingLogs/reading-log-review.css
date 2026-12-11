@@ -259,3 +259,20 @@
     padding: 8px 6px;
   }
 }
+
+/* 전자책은 도서관 목록에 쪽수가 없어 참가자가 적은 값입니다. 승인 전에 확인하도록 표시합니다. */
+.log-review__self-reported {
+  display: block;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.log-review__reject .log-review__actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.log-review__reject .notice-mail-toggle {
+  margin-right: auto;
+}
