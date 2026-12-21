@@ -375,9 +375,17 @@
   gap: 4px;
   padding-top: 9px;
 }
-.log-review__mail-message span {
+.log-review__mail-message > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   color: var(--navy-strong);
   font-weight: 600;
+}
+.log-review__mail-preview {
+  min-height: 28px;
+  padding: 2px 10px;
+  font-weight: 400;
 }
 .log-review__mail-message textarea {
   box-sizing: border-box;

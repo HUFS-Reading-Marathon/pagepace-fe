@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ReadingLogBookDecision } from '../../../api/adminReadingLogApi';
+import { getApiErrorMessage } from '../../../api/apiClient';
+import {
+  previewAdjustmentMail,
+  type ReadingLogBookDecision,
+} from '../../../api/adminReadingLogApi';
 import { getBookThumbnail, lookupReviewBook } from '../../../api/bookApi';
 import type {
   AdminReadingLogBookResponse,
@@ -10,6 +14,7 @@ import { formatKoDateTime24 } from '../../../utils/date';
 import BookCover from '../../logs/BookCover';
 import ReadingLogRejectForm from './ReadingLogRejectForm';
 import NoticeMailLine from '../mail/NoticeMailLine';
+import NoticeMailPreviewDialog, { type NoticeMailPreview } from '../mail/NoticeMailPreviewDialog';
 import './reading-log-review.css';
 
 const LIBRARY_CATALOG = 'https://lib.hufs.ac.kr/global/search/i-discovery';
@@ -349,6 +354,10 @@ export default function ReadingLogReviewPanel({
   );
   const [notifyAdjustment, setNotifyAdjustment] = useState(true);
   const [mailMessage, setMailMessage] = useState(DEFAULT_ADJUSTMENT_MESSAGE);
+  const [mailPreview, setMailPreview] = useState<{
+    preview: NoticeMailPreview | null;
+    error: string;
+  } | null>(null);
   const decisionOf = (book: AdminReadingLogBookResponse) =>
     decisions[book.readingLogBookId] ?? initialDecision(book);
   const pagesOf = (book: AdminReadingLogBookResponse) => decidedPages(book, decisionOf(book));
@@ -359,6 +368,23 @@ export default function ReadingLogReviewPanel({
   const adjustedBooks = log.books.some((book) => book.originalReadPages != null);
   const approvedTotal = log.books.reduce((sum, book) => sum + (pagesOf(book) || 0), 0);
   const rejectedCount = log.books.filter((book) => pagesOf(book) === 0).length;
+  const bookDecisions = (): ReadingLogBookDecision[] =>
+    changes.map((book) => ({
+      readingLogBookId: book.readingLogBookId,
+      approvedPages: pagesOf(book),
+      note: decisionOf(book).note.trim(),
+    }));
+  const openMailPreview = () => {
+    setMailPreview({ preview: null, error: '' });
+    previewAdjustmentMail(log.readingLogId, bookDecisions(), mailMessage.trim())
+      .then((preview) => setMailPreview({ preview, error: '' }))
+      .catch((e) =>
+        setMailPreview({
+          preview: null,
+          error: getApiErrorMessage(e, '미리보기를 만들지 못했습니다.'),
+        }),
+      );
+  };
   const hasDetails = !!log.memo?.trim() || (!pending && !!(log.reviewedAt || log.adminComment));
   return (
     <section className="log-review" aria-label={log.userName + ' 님의 독서일지'}>
@@ -443,16 +469,27 @@ export default function ReadingLogReviewPanel({
         ) : (
           <>
             {changes.length > 0 && !allExcluded && notifyAdjustment && (
-              <label className="log-review__mail-message">
-                <span>안내 메일 문구</span>
+              <div className="log-review__mail-message">
+                <span>
+                  <label htmlFor={`log-mail-${log.readingLogId}`}>안내 메일 문구</label>
+                  <button
+                    type="button"
+                    className="admin-button log-review__mail-preview"
+                    disabled={disabled || invalid}
+                    onClick={openMailPreview}
+                  >
+                    메일 미리보기
+                  </button>
+                </span>
                 <textarea
+                  id={`log-mail-${log.readingLogId}`}
                   value={mailMessage}
                   rows={2}
                   maxLength={1000}
                   disabled={disabled}
                   onChange={(event) => setMailMessage(event.target.value)}
                 />
-              </label>
+              </div>
             )}
             <div className="log-review__actions">
               {changes.length > 0 && (
@@ -486,15 +523,7 @@ export default function ReadingLogReviewPanel({
                 type="button"
                 className="admin-button admin-button--primary"
                 onClick={() =>
-                  void onApprove(
-                    changes.map((book) => ({
-                      readingLogBookId: book.readingLogBookId,
-                      approvedPages: pagesOf(book),
-                      note: decisionOf(book).note.trim(),
-                    })),
-                    notifyAdjustment,
-                    mailMessage.trim(),
-                  )
+                  void onApprove(bookDecisions(), notifyAdjustment, mailMessage.trim())
                 }
                 disabled={disabled || !canApprove}
               >
@@ -503,6 +532,13 @@ export default function ReadingLogReviewPanel({
             </div>
           </>
         ))}
+      {mailPreview && (
+        <NoticeMailPreviewDialog
+          preview={mailPreview.preview}
+          error={mailPreview.error}
+          onClose={() => setMailPreview(null)}
+        />
+      )}
     </section>
   );
 }

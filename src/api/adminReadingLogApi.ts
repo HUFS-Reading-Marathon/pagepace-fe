@@ -262,3 +262,20 @@ export async function rejectAdminReadingLog(
     body: JSON.stringify({ reason, expectedUpdatedAt: request.expectedUpdatedAt }),
   });
 }
+
+/** 처리 전에 쪽수 조정 안내 메일을 그려 봅니다(저장하지 않음). */
+export async function previewAdjustmentMail(
+  readingLogId: number,
+  books: ReadingLogBookDecision[],
+  message: string,
+) {
+  validateId(readingLogId, '독서일지');
+  return apiRequest<{ subject: string; recipient: string; html: string }>(
+    `${ADMIN_READING_LOGS_PATH}/${readingLogId}/adjustment-mail-preview`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ books, message }),
+    },
+  );
+}
