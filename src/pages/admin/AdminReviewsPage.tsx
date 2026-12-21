@@ -37,7 +37,7 @@ import {
 } from '../../api/adminReadingLogApi';
 import { canVerifyReview } from '../../types/adminReviewImport';
 import { cancelReviewRejection, rejectReviewTarget } from '../../api/reviewRejectionApi';
-import { sendNoticeMail } from '../../api/noticeMailApi';
+import { sendNoticeMail, previewNoticeMail } from '../../api/noticeMailApi';
 import ReviewNoticeRecord from '../../components/admin/reviews/ReviewNoticeRecord';
 import ReviewRejectionForm from '../../components/admin/reviews/ReviewRejectionForm';
 import { METERS_PER_PAGE } from '../../constants/reading';
@@ -645,6 +645,13 @@ function AdminReviews({
               busy={verifyingId !== null || importBusy}
               onCancel={() => setRejectingId(null)}
               onSubmit={(reason, notify) => reject(activeTarget, reason, notify)}
+              previewMail={(reason, guidance) =>
+                previewNoticeMail('REVIEW_REJECTION', null, {
+                  message: reason,
+                  guidance,
+                  participantBookId: activeTarget.participantBookId,
+                })
+              }
             />
           )}
 

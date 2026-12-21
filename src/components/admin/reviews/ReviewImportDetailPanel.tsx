@@ -1,3 +1,4 @@
+import { previewNoticeMail } from '../../../api/noticeMailApi';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { AdminReviewTarget } from '../../../api/adminReadingLogApi';
@@ -381,6 +382,13 @@ function ReviewImportDetailPanel({
             key={rejecting}
             idPrefix={`reviewRow${row.id}`}
             mode={rejecting}
+            previewMail={(reason, guidance) =>
+              previewNoticeMail('REVIEW_REJECTION', null, {
+                message: reason,
+                guidance,
+                reviewRowId: row.id,
+              })
+            }
             presets={rejecting === 'guide' ? reviewGuidanceDrafts(row, guidance?.saved) : undefined}
             templates={
               rejecting === 'guide' && guidance

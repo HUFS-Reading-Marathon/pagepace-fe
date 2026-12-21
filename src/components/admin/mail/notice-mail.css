@@ -53,3 +53,15 @@
   margin: 0;
   accent-color: var(--navy-strong);
 }
+
+/* 메일 보내기 선택지 옆의 미리보기 버튼 */
+.notice-mail-toggle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.notice-mail-toggle-row__preview {
+  padding-inline: 10px;
+  font-size: 13px;
+}

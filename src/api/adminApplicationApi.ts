@@ -55,6 +55,23 @@ export async function approveAdminApplication(applicationId: number) {
   });
 }
 
+/** 승인·반려하기 전에 신청자가 받을 결과 메일을 미리 봅니다. 저장하지 않습니다. */
+export async function previewAdminApplicationMail(
+  applicationId: number,
+  approve: boolean,
+  reason?: string,
+) {
+  validateApplicationId(applicationId);
+  return apiRequest<{ subject: string; recipient: string; html: string }>(
+    `${ADMIN_APPLICATIONS_PATH}/${applicationId}/mail-preview`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approve, reason: reason?.trim() || null }),
+    },
+  );
+}
+
 export async function rejectAdminApplication(applicationId: number, reason: string) {
   validateApplicationId(applicationId);
   const normalizedReason = reason.trim();

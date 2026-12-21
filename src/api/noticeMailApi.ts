@@ -26,6 +26,29 @@ export async function sendNoticeMail(kind: NoticeMailKind, targetId: number) {
   return result;
 }
 
+/** 처리하기 전에 입력 중인 내용으로 그려 볼 때의 초안. 서평 안내는 엑셀 행 또는 참가 도서로 대상을 찾습니다. */
+export type NoticeMailDraft = {
+  message: string;
+  guidance?: boolean;
+  reviewRowId?: number | null;
+  participantBookId?: number | null;
+};
+
+export type NoticeMailPreviewResult = { subject: string; recipient: string; html: string };
+
+/** 참가자가 받을 메일을 미리 봅니다. draft가 없으면 지금 보낼 내용 그대로 그립니다. 저장·발송하지 않습니다. */
+export async function previewNoticeMail(
+  kind: NoticeMailKind,
+  targetId: number | null,
+  draft?: NoticeMailDraft,
+) {
+  return apiRequest<NoticeMailPreviewResult>('/api/admin/notice-mails/preview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, targetId, draft: draft ?? null }),
+  });
+}
+
 export async function getNoticeMails(kind: NoticeMailKind, targetIds: number[]) {
   if (!targetIds.length) return [];
   const query = new URLSearchParams({ kind, targetIds: targetIds.join(',') });

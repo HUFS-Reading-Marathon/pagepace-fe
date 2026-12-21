@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { getApiErrorMessage } from '../../../api/apiClient';
 import {
   getNoticeMails,
+  previewNoticeMail,
   sendNoticeMail,
   type NoticeMailDelivery,
   type NoticeMailKind,
 } from '../../../api/noticeMailApi';
 import { formatKoDateTime24 } from '../../../utils/date';
+import NoticeMailPreviewButton from './NoticeMailPreviewButton';
 import './notice-mail.css';
 
 const STATUS_TEXT: Record<NoticeMailDelivery['status'], string> = {
@@ -94,6 +96,10 @@ export default function NoticeMailLine({ kind, targetId, initial = null }: Props
       >
         {busy ? '요청 중…' : delivery ? '메일 다시 보내기' : '메일 보내기'}
       </button>
+      <NoticeMailPreviewButton
+        load={() => previewNoticeMail(kind, targetId)}
+        disabled={busy || !loaded}
+      />
       {error && (
         <span className="notice-mail-line__error" role="alert">
           {error}

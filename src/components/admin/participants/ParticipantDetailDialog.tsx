@@ -3,7 +3,12 @@ import { ROSTER_STATUSES, rosterStatus, type RosterRow } from '../../../api/admi
 import { ADMIN_APPLICATION_AFFILIATION_LABELS } from '../../../types/adminApplication';
 import { getApiErrorMessage } from '../../../api/apiClient';
 import { formatKoDateTime } from '../../../utils/date';
-import { approveAdminApplication, rejectAdminApplication } from '../../../api/adminApplicationApi';
+import NoticeMailPreviewButton from '../mail/NoticeMailPreviewButton';
+import {
+  approveAdminApplication,
+  previewAdminApplicationMail,
+  rejectAdminApplication,
+} from '../../../api/adminApplicationApi';
 
 type Props = {
   row: RosterRow;
@@ -143,6 +148,13 @@ export default function ParticipantDetailDialog({
             >
               취소
             </button>
+            {row.applicationId && (
+              <NoticeMailPreviewButton
+                className="roster-btn"
+                disabled={busy || !reason.trim()}
+                load={() => previewAdminApplicationMail(row.applicationId!, false, reason)}
+              />
+            )}
             <button className="roster-btn" type="submit" disabled={busy || !reason.trim()}>
               반려 확정
             </button>
@@ -159,6 +171,14 @@ export default function ParticipantDetailDialog({
                 <button className="roster-btn" disabled={busy} onClick={() => setRejecting(true)}>
                   반려
                 </button>
+                {row.applicationId && (
+                  <NoticeMailPreviewButton
+                    className="roster-btn"
+                    label="승인 메일 미리보기"
+                    disabled={busy}
+                    load={() => previewAdminApplicationMail(row.applicationId!, true)}
+                  />
+                )}
                 <button
                   className="roster-btn roster-primary"
                   disabled={busy}

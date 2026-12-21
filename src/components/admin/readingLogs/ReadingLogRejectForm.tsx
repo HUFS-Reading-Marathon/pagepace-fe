@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { READING_LOG_REJECTION_REASONS } from '../../../types/adminReadingLog';
+import type { NoticeMailPreview } from '../mail/NoticeMailPreviewDialog';
 import NoticeMailToggle from '../mail/NoticeMailToggle';
 
 type Props = {
@@ -7,6 +8,8 @@ type Props = {
   isProcessing: boolean;
   /** notify: 반려 뒤 참가자에게 안내 메일도 보냅니다. */
   onSubmit: (reason: string, notify: boolean) => Promise<boolean>;
+  /** 반려하기 전에 참가자가 받을 반려 안내 메일을 그려 봅니다. */
+  previewMail?: (reason: string) => Promise<NoticeMailPreview | null | undefined>;
   onSuccess: () => void;
   onBack: () => void;
   /** 반려 사유를 입력하는 중인지 알립니다. 다른 일지로 옮길 때 입력 손실을 막는 데 씁니다. */
@@ -20,6 +23,7 @@ export default function ReadingLogRejectForm({
   onSuccess,
   onBack,
   onDirtyChange,
+  previewMail,
 }: Props) {
   const id = useId();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -101,6 +105,8 @@ export default function ReadingLogRejectForm({
           disabled={isProcessing}
           label="반려 사유를 이메일로도 알리기"
           onChange={setNotify}
+          preview={previewMail && (() => previewMail(reason.trim()))}
+          previewDisabled={!reason.trim()}
         />
         <button type="button" className="admin-button" disabled={isProcessing} onClick={onBack}>
           취소

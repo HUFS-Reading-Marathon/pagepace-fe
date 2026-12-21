@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getApiErrorMessage } from '../../../api/apiClient';
 import { REVIEW_REJECTION_PRESETS } from '../../../types/adminReviewImport';
+import type { NoticeMailPreview } from '../mail/NoticeMailPreviewDialog';
 import NoticeMailToggle from '../mail/NoticeMailToggle';
 
 /** 사서가 고르는 문장 초안. label은 버튼에 보이는 짧은 이름, customized는 관리자가 고쳐 저장한 문구입니다. */
@@ -35,6 +36,11 @@ type ReviewRejectionFormProps = {
   onCancel: () => void;
   /** notify: 처리 뒤 참가자에게 안내 메일도 보냅니다. */
   onSubmit: (reason: string, notify: boolean) => Promise<void>;
+  /** 처리하기 전에 참가자가 받을 메일을 그려 봅니다. guidance: 보완 안내 여부 */
+  previewMail?: (
+    reason: string,
+    guidance: boolean,
+  ) => Promise<NoticeMailPreview | null | undefined>;
 };
 
 /**
@@ -50,6 +56,7 @@ function ReviewRejectionForm({
   busy,
   onCancel,
   onSubmit,
+  previewMail,
 }: ReviewRejectionFormProps) {
   const guide = mode === 'guide';
   const [reason, setReason] = useState(initialReason);
@@ -195,7 +202,13 @@ function ReviewRejectionForm({
         </div>
       )}
       <div className="admin-review-reject__actions">
-        <NoticeMailToggle checked={notify} disabled={busy} onChange={setNotify} />
+        <NoticeMailToggle
+          checked={notify}
+          disabled={busy}
+          onChange={setNotify}
+          preview={previewMail && (() => previewMail(trimmed, guide))}
+          previewDisabled={!trimmed}
+        />
         <small>{trimmed.length.toLocaleString('ko-KR')} / 1,000자</small>
         <button type="button" className="admin-button" disabled={busy} onClick={onCancel}>
           취소

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { getApiErrorMessage } from '../../../api/apiClient';
 import {
   previewAdjustmentMail,
   type ReadingLogBookDecision,
@@ -14,7 +13,8 @@ import { formatKoDateTime24 } from '../../../utils/date';
 import BookCover from '../../logs/BookCover';
 import ReadingLogRejectForm from './ReadingLogRejectForm';
 import NoticeMailLine from '../mail/NoticeMailLine';
-import NoticeMailPreviewDialog, { type NoticeMailPreview } from '../mail/NoticeMailPreviewDialog';
+import NoticeMailPreviewButton from '../mail/NoticeMailPreviewButton';
+import { previewNoticeMail } from '../../../api/noticeMailApi';
 import './reading-log-review.css';
 
 const LIBRARY_CATALOG = 'https://lib.hufs.ac.kr/global/search/i-discovery';
@@ -354,10 +354,6 @@ export default function ReadingLogReviewPanel({
   );
   const [notifyAdjustment, setNotifyAdjustment] = useState(true);
   const [mailMessage, setMailMessage] = useState(DEFAULT_ADJUSTMENT_MESSAGE);
-  const [mailPreview, setMailPreview] = useState<{
-    preview: NoticeMailPreview | null;
-    error: string;
-  } | null>(null);
   const decisionOf = (book: AdminReadingLogBookResponse) =>
     decisions[book.readingLogBookId] ?? initialDecision(book);
   const pagesOf = (book: AdminReadingLogBookResponse) => decidedPages(book, decisionOf(book));
@@ -374,17 +370,6 @@ export default function ReadingLogReviewPanel({
       approvedPages: pagesOf(book),
       note: decisionOf(book).note.trim(),
     }));
-  const openMailPreview = () => {
-    setMailPreview({ preview: null, error: '' });
-    previewAdjustmentMail(log.readingLogId, bookDecisions(), mailMessage.trim())
-      .then((preview) => setMailPreview({ preview, error: '' }))
-      .catch((e) =>
-        setMailPreview({
-          preview: null,
-          error: getApiErrorMessage(e, '미리보기를 만들지 못했습니다.'),
-        }),
-      );
-  };
   const hasDetails = !!log.memo?.trim() || (!pending && !!(log.reviewedAt || log.adminComment));
   return (
     <section className="log-review" aria-label={log.userName + ' 님의 독서일지'}>
@@ -459,6 +444,9 @@ export default function ReadingLogReviewPanel({
             recommendedReasons={log.recommendedRejectReasons ?? []}
             isProcessing={disabled}
             onSubmit={onReject}
+            previewMail={(reason) =>
+              previewNoticeMail('READING_LOG_REJECTION', log.readingLogId, { message: reason })
+            }
             onSuccess={() => setRejecting(false)}
             onDirtyChange={onRejectDraftChange}
             onBack={() => {
@@ -472,14 +460,13 @@ export default function ReadingLogReviewPanel({
               <div className="log-review__mail-message">
                 <span>
                   <label htmlFor={`log-mail-${log.readingLogId}`}>안내 메일 문구</label>
-                  <button
-                    type="button"
+                  <NoticeMailPreviewButton
                     className="admin-button log-review__mail-preview"
                     disabled={disabled || invalid}
-                    onClick={openMailPreview}
-                  >
-                    메일 미리보기
-                  </button>
+                    load={() =>
+                      previewAdjustmentMail(log.readingLogId, bookDecisions(), mailMessage.trim())
+                    }
+                  />
                 </span>
                 <textarea
                   id={`log-mail-${log.readingLogId}`}
@@ -532,13 +519,6 @@ export default function ReadingLogReviewPanel({
             </div>
           </>
         ))}
-      {mailPreview && (
-        <NoticeMailPreviewDialog
-          preview={mailPreview.preview}
-          error={mailPreview.error}
-          onClose={() => setMailPreview(null)}
-        />
-      )}
     </section>
   );
 }
