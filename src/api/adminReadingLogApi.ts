@@ -229,13 +229,16 @@ export async function approveAdminReadingLog(
   readingLogId: number,
   expectedUpdatedAt: string,
   books?: ReadingLogBookDecision[],
+  message?: string,
 ) {
   validateId(readingLogId, '독서일지');
 
   return apiRequest<AdminReadingLogResponse>(`${ADMIN_READING_LOGS_PATH}/${readingLogId}/approve`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(books?.length ? { expectedUpdatedAt, books } : { expectedUpdatedAt }),
+    body: JSON.stringify(
+      books?.length ? { expectedUpdatedAt, books, message } : { expectedUpdatedAt },
+    ),
   });
 }
 

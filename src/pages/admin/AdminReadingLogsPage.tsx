@@ -348,6 +348,7 @@ function ReadingQueue({
     reason?: string,
     notify = false,
     decisions?: ReadingLogBookDecision[],
+    message?: string,
   ) {
     if (mutationLock.current || loading || frozen || log.status !== 'SUBMITTED') return false;
     mutationLock.current = true;
@@ -361,7 +362,7 @@ function ReadingQueue({
       try {
         updated =
           reason === undefined
-            ? await approveAdminReadingLog(log.readingLogId, log.updatedAt, decisions)
+            ? await approveAdminReadingLog(log.readingLogId, log.updatedAt, decisions, message)
             : await rejectAdminReadingLog(log.readingLogId, {
                 reason,
                 expectedUpdatedAt: log.updatedAt,
@@ -393,12 +394,12 @@ function ReadingQueue({
         );
       } else if (reason === undefined && notify && decisions?.length) {
         mailNote = await sendNoticeMail('READING_LOG_ADJUSTMENT', log.readingLogId).then(
-          () => ' 쪽수 조정 안내 메일도 보냅니다.',
-          () => ' 쪽수 조정 안내 메일은 요청하지 못했습니다. 일지 화면에서 다시 보내 주세요.',
+          () => ' 안내 메일도 보냅니다.',
+          () => ' 안내 메일은 요청하지 못했습니다. 일지 화면에서 다시 보내 주세요.',
         );
       }
       const adjusted = reason === undefined && !!decisions?.length;
-      const done = `${log.userName} 님의 일지를 ${adjusted ? '쪽수를 조정해 승인' : verb}했습니다.${mailNote}`;
+      const done = `${log.userName} 님의 일지를 ${adjusted ? '책별로 처리' : verb}했습니다.${mailNote}`;
       if (updated) setFetched({ id: log.readingLogId, tick: detailTick, log: updated, error: '' });
       if (!autoNext || filter !== 'SUBMITTED') {
         setDetailFeedback({ logId: log.readingLogId, tone: 'success', text: done });
@@ -563,7 +564,9 @@ function ReadingQueue({
             disabled={processing || loading}
             readOnly={frozen}
             actionError={actionError}
-            onApprove={(decisions, notify) => review(current, undefined, notify, decisions)}
+            onApprove={(decisions, notify, message) =>
+              review(current, undefined, notify, decisions, message)
+            }
             onReject={(reason, notify) => review(current, reason, notify)}
             onRejectDraftChange={trackRejectDraft}
           />

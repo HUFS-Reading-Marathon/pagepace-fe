@@ -21,35 +21,42 @@ function catalogLink(id: number | null | undefined, keyword: string) {
     : null;
 }
 
-/** 책 한 권의 인정 쪽수 입력(문자열로 두어 지우는 중에도 입력이 튀지 않게 합니다). */
-type Decision = { pages: string; note: string };
+/** 책 한 권의 처리: 승인(제출 쪽수 그대로), 쪽수 조정, 반려(0쪽). 쪽수는 문자열로 두어 지우는 중에도 입력이 튀지 않게 합니다. */
+type DecisionMode = 'approve' | 'adjust' | 'reject';
+type Decision = { mode: DecisionMode; pages: string; note: string };
+
+const DECISION_MODES: { mode: DecisionMode; label: string }[] = [
+  { mode: 'approve', label: '승인' },
+  { mode: 'adjust', label: '쪽수 조정' },
+  { mode: 'reject', label: '반려' },
+];
+
+const DEFAULT_ADJUSTMENT_MESSAGE =
+  '책의 전체 쪽수를 넘는 기록은 남은 쪽수만큼만 인정됩니다. 궁금한 점은 독서마라톤 웹의 문의 게시판에 남겨 주세요.';
 
 function initialDecision(book: AdminReadingLogBookResponse): Decision {
   const suggested = book.suggestedApprovedPages ?? book.submittedReadPages;
-  if (suggested === book.submittedReadPages) return { pages: String(suggested), note: '' };
-  return {
-    pages: String(suggested),
-    note:
-      suggested === 0
-        ? `책 전체 ${book.totalBookPages.toLocaleString('ko-KR')}쪽을 이미 모두 승인받아 이번 기록은 인정하지 않습니다.`
-        : `책 전체 ${book.totalBookPages.toLocaleString('ko-KR')}쪽 중 이미 승인된 ${book.existingApprovedReadPages.toLocaleString('ko-KR')}쪽을 뺀 ${suggested.toLocaleString('ko-KR')}쪽만 인정합니다.`,
-  };
+  if (suggested === book.submittedReadPages)
+    return { mode: 'approve', pages: String(suggested), note: '' };
+  if (suggested === 0) return { mode: 'reject', pages: '0', note: '' };
+  return { mode: 'adjust', pages: String(suggested), note: '' };
 }
 
-function decidedPages(decision: Decision) {
+function decidedPages(book: AdminReadingLogBookResponse, decision: Decision) {
+  if (decision.mode === 'approve') return book.submittedReadPages;
+  if (decision.mode === 'reject') return 0;
   return /^\d+$/.test(decision.pages.trim()) ? Number(decision.pages.trim()) : NaN;
 }
 
 /** 입력이 잘못됐으면 이유를, 괜찮으면 빈 문자열을 돌려줍니다. */
 function decisionError(book: AdminReadingLogBookResponse, decision: Decision) {
-  const pages = decidedPages(decision);
-  if (Number.isNaN(pages)) return '인정 쪽수를 숫자로 입력해 주세요.';
+  const pages = decidedPages(book, decision);
+  if (Number.isNaN(pages)) return '인정할 쪽수를 숫자로 입력해 주세요.';
   if (pages > book.submittedReadPages)
     return `제출한 ${book.submittedReadPages.toLocaleString('ko-KR')}쪽보다 많이 인정할 수 없습니다.`;
-  if (book.existingApprovedReadPages + pages > book.totalBookPages)
-    return `기존 승인 ${book.existingApprovedReadPages.toLocaleString('ko-KR')}쪽과 합쳐 책 전체 쪽수를 넘습니다.`;
-  if (pages !== book.submittedReadPages && !decision.note.trim())
-    return '참가자에게 보일 조정 사유를 입력해 주세요.';
+  const most = Math.max(0, book.totalBookPages - book.existingApprovedReadPages);
+  if (pages > most)
+    return `전체 쪽수 초과 · 최대 ${most.toLocaleString('ko-KR')}쪽까지 인정할 수 있습니다.`;
   return '';
 }
 
@@ -64,53 +71,56 @@ function BookDecisionField({
   disabled: boolean;
   onChange: (decision: Decision) => void;
 }) {
-  const pages = decidedPages(decision);
-  const changed = pages !== book.submittedReadPages;
   const error = decisionError(book, decision);
-  const id = 'log-decision-' + book.readingLogBookId;
+  const choose = (mode: DecisionMode) =>
+    onChange({
+      ...decision,
+      mode,
+      pages:
+        mode === 'adjust'
+          ? String(book.suggestedApprovedPages ?? book.submittedReadPages)
+          : decision.pages,
+    });
   return (
-    <div
-      className={'log-review__decision' + (pages === 0 ? ' log-review__decision--excluded' : '')}
-    >
-      <label htmlFor={id}>인정 쪽수</label>
-      <input
-        id={id}
-        className="log-review__decision-pages"
-        inputMode="numeric"
-        value={decision.pages}
-        disabled={disabled}
-        aria-invalid={!!error && !(changed && !decision.note.trim())}
-        onChange={(event) =>
-          onChange({ ...decision, pages: event.target.value.replace(/[^0-9]/g, '') })
-        }
-      />
-      <span>쪽</span>
-      <div className="log-review__decision-actions">
-        <button
-          type="button"
-          className="admin-button"
-          disabled={disabled || !changed}
-          onClick={() => onChange({ pages: String(book.submittedReadPages), note: '' })}
-        >
-          제출대로
-        </button>
-        <button
-          type="button"
-          className="admin-button log-review__exclude"
-          disabled={disabled || pages === 0}
-          onClick={() => onChange({ pages: '0', note: decision.note })}
-        >
-          이 책만 반려
-        </button>
+    <div className={'log-review__decision log-review__decision--' + decision.mode}>
+      <div className="log-review__decision-modes" role="radiogroup" aria-label="이 책의 처리">
+        {DECISION_MODES.map(({ mode, label }) => (
+          <button
+            key={mode}
+            type="button"
+            role="radio"
+            aria-checked={decision.mode === mode}
+            className={decision.mode === mode ? 'is-selected' : undefined}
+            disabled={disabled}
+            onClick={() => choose(mode)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      {changed && !Number.isNaN(pages) && (
+      {decision.mode === 'adjust' && (
+        <span className="log-review__decision-pages">
+          <input
+            inputMode="numeric"
+            value={decision.pages}
+            disabled={disabled}
+            aria-label={(book.bookTitle || '도서') + ' 인정 쪽수'}
+            aria-invalid={!!error}
+            onChange={(event) =>
+              onChange({ ...decision, pages: event.target.value.replace(/[^0-9]/g, '') })
+            }
+          />
+          쪽 인정 / 제출 {book.submittedReadPages.toLocaleString('ko-KR')}쪽
+        </span>
+      )}
+      {decision.mode !== 'approve' && (
         <input
           className="log-review__decision-note"
           value={decision.note}
           maxLength={500}
           disabled={disabled}
-          placeholder={pages === 0 ? '이 책을 반려하는 사유' : '쪽수를 조정한 사유'}
-          aria-label={(book.bookTitle || '도서') + (pages === 0 ? ' 반려 사유' : ' 쪽수 조정 사유')}
+          placeholder="사유 (선택 · 참가자에게 보임)"
+          aria-label={(book.bookTitle || '도서') + ' 처리 사유'}
           onChange={(event) => onChange({ ...decision, note: event.target.value })}
         />
       )}
@@ -290,16 +300,19 @@ function SubmittedBook({
           </div>
         )}
       </dl>
-      {pending && (book.pageExceeded || book.warningMessage) && (
+      {pending && book.pageExceeded && (
         <p className="log-review__warning">
-          {book.warningMessage || '이번 기록을 더하면 책 전체 쪽수를 초과합니다.'}
-          {book.pageExceeded && ' 인정 쪽수를 남은 쪽수로 맞춰 두었습니다.'}
+          쪽수 초과 · 승인 후 누적 {book.expectedApprovedReadPages.toLocaleString('ko-KR')}쪽 / 전체{' '}
+          {book.totalBookPages.toLocaleString('ko-KR')}쪽
         </p>
+      )}
+      {pending && !book.pageExceeded && book.warningMessage && (
+        <p className="log-review__warning">{book.warningMessage}</p>
       )}
       {adjusted && (
         <p className="log-review__adjusted">
-          {book.submittedReadPages === 0 ? '이 책만 반려' : '쪽수 조정'} ·{' '}
-          {book.adminPageNote || '사유 없음'}
+          {book.submittedReadPages === 0 ? '반려' : '쪽수 조정'}
+          {book.adminPageNote ? ` · ${book.adminPageNote}` : ''}
         </p>
       )}
       {decision}
@@ -320,7 +333,11 @@ export default function ReadingLogReviewPanel({
   disabled: boolean;
   actionError?: string;
   readOnly?: boolean;
-  onApprove: (decisions: ReadingLogBookDecision[], notify: boolean) => Promise<boolean>;
+  onApprove: (
+    decisions: ReadingLogBookDecision[],
+    notify: boolean,
+    message: string,
+  ) => Promise<boolean>;
   onReject: (reason: string, notify: boolean) => Promise<boolean>;
   onRejectDraftChange?: (dirty: boolean) => void;
 }) {
@@ -331,20 +348,17 @@ export default function ReadingLogReviewPanel({
     Object.fromEntries(log.books.map((book) => [book.readingLogBookId, initialDecision(book)])),
   );
   const [notifyAdjustment, setNotifyAdjustment] = useState(true);
+  const [mailMessage, setMailMessage] = useState(DEFAULT_ADJUSTMENT_MESSAGE);
   const decisionOf = (book: AdminReadingLogBookResponse) =>
     decisions[book.readingLogBookId] ?? initialDecision(book);
-  const changes = log.books.filter(
-    (book) => decidedPages(decisionOf(book)) !== book.submittedReadPages,
-  );
+  const pagesOf = (book: AdminReadingLogBookResponse) => decidedPages(book, decisionOf(book));
+  const changes = log.books.filter((book) => pagesOf(book) !== book.submittedReadPages);
   const invalid = log.books.some((book) => !!decisionError(book, decisionOf(book)));
-  const allExcluded =
-    log.books.length > 0 && log.books.every((book) => decidedPages(decisionOf(book)) === 0);
+  const allExcluded = log.books.length > 0 && log.books.every((book) => pagesOf(book) === 0);
   const canApprove = log.books.length > 0 && !invalid && !allExcluded;
   const adjustedBooks = log.books.some((book) => book.originalReadPages != null);
-  const approvedTotal = log.books.reduce(
-    (sum, book) => sum + (decidedPages(decisionOf(book)) || 0),
-    0,
-  );
+  const approvedTotal = log.books.reduce((sum, book) => sum + (pagesOf(book) || 0), 0);
+  const rejectedCount = log.books.filter((book) => pagesOf(book) === 0).length;
   const hasDetails = !!log.memo?.trim() || (!pending && !!(log.reviewedAt || log.adminComment));
   return (
     <section className="log-review" aria-label={log.userName + ' 님의 독서일지'}>
@@ -427,52 +441,67 @@ export default function ReadingLogReviewPanel({
             }}
           />
         ) : (
-          <div className="log-review__actions">
-            {changes.length > 0 && (
-              <p className="log-review__summary">
-                {allExcluded
-                  ? '모든 책을 인정하지 않으려면 일지를 반려해 주세요.'
-                  : `${changes.length}권 조정 · 이번 일지 ${approvedTotal.toLocaleString('ko-KR')}쪽 인정`}
-              </p>
-            )}
-            {changes.length > 0 && !allExcluded && (
-              <label className="log-review__notify">
-                <input
-                  type="checkbox"
-                  checked={notifyAdjustment}
+          <>
+            {changes.length > 0 && !allExcluded && notifyAdjustment && (
+              <label className="log-review__mail-message">
+                <span>안내 메일 문구</span>
+                <textarea
+                  value={mailMessage}
+                  rows={2}
+                  maxLength={1000}
                   disabled={disabled}
-                  onChange={(event) => setNotifyAdjustment(event.target.checked)}
+                  onChange={(event) => setMailMessage(event.target.value)}
                 />
-                조정 안내 메일 보내기
               </label>
             )}
-            <button
-              type="button"
-              ref={rejectButton}
-              className="admin-button admin-button--danger"
-              onClick={() => setRejecting(true)}
-              disabled={disabled}
-            >
-              반려
-            </button>
-            <button
-              type="button"
-              className="admin-button admin-button--primary"
-              onClick={() =>
-                void onApprove(
-                  changes.map((book) => ({
-                    readingLogBookId: book.readingLogBookId,
-                    approvedPages: decidedPages(decisionOf(book)),
-                    note: decisionOf(book).note.trim(),
-                  })),
-                  notifyAdjustment,
-                )
-              }
-              disabled={disabled || !canApprove}
-            >
-              {changes.length > 0 ? '조정해 승인' : '승인'}
-            </button>
-          </div>
+            <div className="log-review__actions">
+              {changes.length > 0 && (
+                <p className="log-review__summary">
+                  {allExcluded
+                    ? '모든 책을 반려하려면 전체 반려를 눌러 주세요.'
+                    : `${approvedTotal.toLocaleString('ko-KR')}쪽 인정 · 조정 ${changes.length - rejectedCount}권 · 반려 ${rejectedCount}권`}
+                </p>
+              )}
+              {changes.length > 0 && !allExcluded && (
+                <label className="log-review__notify">
+                  <input
+                    type="checkbox"
+                    checked={notifyAdjustment}
+                    disabled={disabled}
+                    onChange={(event) => setNotifyAdjustment(event.target.checked)}
+                  />
+                  안내 메일 보내기
+                </label>
+              )}
+              <button
+                type="button"
+                ref={rejectButton}
+                className="admin-button admin-button--danger"
+                onClick={() => setRejecting(true)}
+                disabled={disabled}
+              >
+                전체 반려
+              </button>
+              <button
+                type="button"
+                className="admin-button admin-button--primary"
+                onClick={() =>
+                  void onApprove(
+                    changes.map((book) => ({
+                      readingLogBookId: book.readingLogBookId,
+                      approvedPages: pagesOf(book),
+                      note: decisionOf(book).note.trim(),
+                    })),
+                    notifyAdjustment,
+                    mailMessage.trim(),
+                  )
+                }
+                disabled={disabled || !canApprove}
+              >
+                {changes.length > 0 ? '선택대로 처리' : '승인'}
+              </button>
+            </div>
+          </>
         ))}
     </section>
   );
