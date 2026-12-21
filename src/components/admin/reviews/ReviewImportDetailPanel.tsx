@@ -1,3 +1,4 @@
+import { previewNoticeMail } from '../../../api/noticeMailApi';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { AdminReviewTarget } from '../../../api/adminReadingLogApi';
@@ -124,7 +125,12 @@ function ReviewImportDetailPanel({
   const length = reviewLength(row.content);
   const heading = useRef<HTMLHeadingElement>(null);
   const [candidateId, setCandidateId] = useState(() =>
-    row.status === 'MATCHED' ? (getDefaultCandidate(row)?.participantBookId ?? 0) : 0,
+    // 확인필요여도 자료번호·제목으로 찾은 후보가 하나뿐이면(세트는 한 권으로 묶임) 미리 골라 둡니다.
+    // 수동 선택 후보는 관리자가 직접 고릅니다.
+    row.status === 'MATCHED' ||
+    (row.status === 'NEEDS_REVIEW' && getDefaultCandidate(row)?.matchType !== 'MANUAL_SELECTION')
+      ? (getDefaultCandidate(row)?.participantBookId ?? 0)
+      : 0,
   );
   const [note, setNote] = useState(initialNote);
   const candidate = row.candidates.find((item) => item.participantBookId === candidateId);
@@ -376,6 +382,13 @@ function ReviewImportDetailPanel({
             key={rejecting}
             idPrefix={`reviewRow${row.id}`}
             mode={rejecting}
+            previewMail={(reason, guidance) =>
+              previewNoticeMail('REVIEW_REJECTION', null, {
+                message: reason,
+                guidance,
+                reviewRowId: row.id,
+              })
+            }
             presets={rejecting === 'guide' ? reviewGuidanceDrafts(row, guidance?.saved) : undefined}
             templates={
               rejecting === 'guide' && guidance

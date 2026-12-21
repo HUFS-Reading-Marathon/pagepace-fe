@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { getApiErrorMessage } from '../../api/apiClient';
 import { Link } from 'react-router-dom';
 import { saveAnswer, type Inquiry } from '../../api/inquiryApi';
-import { sendNoticeMail } from '../../api/noticeMailApi';
+import { sendNoticeMail, previewNoticeMail } from '../../api/noticeMailApi';
 import NoticeMailLine from '../../components/admin/mail/NoticeMailLine';
 import NoticeMailToggle from '../../components/admin/mail/NoticeMailToggle';
 import { formatKoDateTime24 } from '../../utils/date';
@@ -148,6 +148,10 @@ export default function InquiryAnswerEditor({ item, saved, close }: Props) {
               disabled={busy}
               label="답변 등록 사실을 작성자에게 이메일로 알리기"
               onChange={setNotify}
+              preview={() =>
+                previewNoticeMail('INQUIRY_ANSWER', item.id, { message: content.trim() })
+              }
+              previewDisabled={!content.trim()}
             />
             <button type="button" className="admin-button" disabled={busy} onClick={leave}>
               취소

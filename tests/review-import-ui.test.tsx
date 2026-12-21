@@ -311,7 +311,12 @@ describe('솔라스 자료 대조 기능', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <ReviewImportDetailPanel
-          row={{ ...row, status: 'NEEDS_REVIEW', warnings: ['도서명이 다릅니다.'] }}
+          row={{
+            ...row,
+            status: 'NEEDS_REVIEW',
+            warnings: ['도서명이 다릅니다.'],
+            candidates: row.candidates.map((c) => ({ ...c, matchType: 'MANUAL_SELECTION' })),
+          }}
           eventId={7}
           position={3}
           total={12}

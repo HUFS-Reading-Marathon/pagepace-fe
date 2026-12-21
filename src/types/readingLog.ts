@@ -25,6 +25,9 @@ export type ReadingLogBookRequest = {
   ebook?: boolean;
   /** 전체 쪽수를 참가자가 직접 입력했습니다. */
   readerPages?: boolean;
+  /** 관리자가 쪽수를 조정해 승인했을 때 처음 제출한 쪽수 */
+  originalReadPages?: number | null;
+  adminPageNote?: string | null;
 };
 
 export type ReadingLogBook = ReadingLogBookRequest & {

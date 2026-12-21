@@ -218,13 +218,27 @@ export function revokeReviewEvidence(
   );
 }
 
-export async function approveAdminReadingLog(readingLogId: number, expectedUpdatedAt: string) {
+/** 책마다 인정 쪽수를 정해 승인합니다. 0쪽은 그 책만 반려하는 것이며, 바꾼 책에는 사유가 필요합니다. */
+export type ReadingLogBookDecision = {
+  readingLogBookId: number;
+  approvedPages: number;
+  note?: string;
+};
+
+export async function approveAdminReadingLog(
+  readingLogId: number,
+  expectedUpdatedAt: string,
+  books?: ReadingLogBookDecision[],
+  message?: string,
+) {
   validateId(readingLogId, '독서일지');
 
   return apiRequest<AdminReadingLogResponse>(`${ADMIN_READING_LOGS_PATH}/${readingLogId}/approve`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ expectedUpdatedAt }),
+    body: JSON.stringify(
+      books?.length ? { expectedUpdatedAt, books, message } : { expectedUpdatedAt },
+    ),
   });
 }
 
@@ -247,4 +261,21 @@ export async function rejectAdminReadingLog(
     },
     body: JSON.stringify({ reason, expectedUpdatedAt: request.expectedUpdatedAt }),
   });
+}
+
+/** 처리 전에 쪽수 조정 안내 메일을 그려 봅니다(저장하지 않음). */
+export async function previewAdjustmentMail(
+  readingLogId: number,
+  books: ReadingLogBookDecision[],
+  message: string,
+) {
+  validateId(readingLogId, '독서일지');
+  return apiRequest<{ subject: string; recipient: string; html: string }>(
+    `${ADMIN_READING_LOGS_PATH}/${readingLogId}/adjustment-mail-preview`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ books, message }),
+    },
+  );
 }

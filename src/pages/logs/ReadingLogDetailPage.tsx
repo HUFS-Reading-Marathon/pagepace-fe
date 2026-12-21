@@ -176,6 +176,14 @@ function ReadingLogDetail({ readingLogId }: { readingLogId: number }) {
                         <span style={{ width: `${progress}%` }} />
                       </div>
                     </div>
+                    {book.originalReadPages != null && (
+                      <p className="reading-detail-book-adjusted">
+                        {book.readPages === 0
+                          ? `이 책은 반려되었습니다 (제출 ${book.originalReadPages.toLocaleString()}쪽)`
+                          : `제출 ${book.originalReadPages.toLocaleString()}쪽 중 ${book.readPages.toLocaleString()}쪽 인정`}
+                        {book.adminPageNote ? ` · ${book.adminPageNote}` : ''}
+                      </p>
+                    )}
                   </div>
                 </article>
               );

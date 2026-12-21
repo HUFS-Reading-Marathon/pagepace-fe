@@ -29,6 +29,12 @@ export type AdminReadingLogBookResponse = {
   ebook?: boolean;
   /** 도서관 목록에 쪽수가 없어 전체 쪽수를 참가자가 입력했습니다. */
   readerPages?: boolean;
+  /** 관리자가 쪽수를 고쳐 승인했을 때 참가자가 처음 낸 쪽수 */
+  originalReadPages?: number | null;
+  /** 쪽수를 고치거나 이 책만 반려한 사유 */
+  adminPageNote?: string | null;
+  /** 승인 시 권하는 인정 쪽수(전체 쪽수를 넘으면 남은 쪽수) */
+  suggestedApprovedPages?: number;
 };
 
 export type AdminReadingLogResponse = {

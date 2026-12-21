@@ -27,7 +27,7 @@ import {
   resetReviewGuidanceTemplate,
   saveReviewGuidanceTemplate,
 } from '../../../api/reviewRejectionApi';
-import { sendNoticeMail } from '../../../api/noticeMailApi';
+import { sendNoticeMail, previewNoticeMail } from '../../../api/noticeMailApi';
 import {
   REVIEW_IMPORT_VIEWS,
   formatMeters,
@@ -1011,7 +1011,18 @@ function ReviewImportWorkspace({
                 </strong>
                 <span>미승인하지 않고, 서평을 다시 저장해 달라는 보완 안내만 보냅니다.</span>
               </p>
-              <NoticeMailToggle checked={earlyNotify} disabled={busy} onChange={setEarlyNotify} />
+              <NoticeMailToggle
+                checked={earlyNotify}
+                disabled={busy}
+                onChange={setEarlyNotify}
+                preview={() =>
+                  previewNoticeMail('REVIEW_REJECTION', null, {
+                    message: suggestGuidance(earlyRows[0], guidanceTexts),
+                    guidance: true,
+                    reviewRowId: earlyRows[0].id,
+                  })
+                }
+              />
               <button
                 type="button"
                 className="admin-button admin-button--primary"

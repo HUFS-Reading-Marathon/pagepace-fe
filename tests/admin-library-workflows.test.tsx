@@ -104,15 +104,28 @@ describe('사서의 일지 처리와 공지 서식', () => {
     await expect(lookupReviewBook(book, signal)).resolves.toEqual(match);
   });
   it('일지에 기록된 메모와 해당 도서의 쪽수 초과를 검토할 수 있다', () => {
+    // 기존 승인 22쪽 + 이번 5쪽 > 전체 25쪽: 남은 3쪽만 인정하도록 미리 채우고 사유도 넣어 둡니다.
     const books = log.books.map((book) => ({
       ...book,
+      existingApprovedReadPages: 22,
+      expectedApprovedReadPages: 27,
       pageExceeded: true,
       warningMessage: '전체 쪽수 초과',
+      suggestedApprovedPages: 3,
     }));
     const html = renderLog({ ...log, books, memo: '첫째 줄\n둘째 줄' });
     expect(html).toContain('첫째 줄\n둘째 줄');
-    expect(html).toContain('전체 쪽수 초과');
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>승인<\/button>/);
+    expect(html).toContain('value="3"');
+    expect(html).toContain('쪽수 초과 · 승인 후 누적 27쪽 / 전체 25쪽');
+    expect(html).toMatch(/aria-checked="true"[^>]*>쪽수 조정<\/button>/);
+    expect(html).toContain('안내 메일 문구');
+    expect(html).toMatch(/<button[^>]*>선택대로 처리<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>선택대로 처리<\/button>/);
+    // 제안 없이 제출 쪽수 그대로 승인하면 전체 쪽수를 넘으므로 처리할 수 없습니다.
+    const unsuggested = books.map((book) => ({ ...book, suggestedApprovedPages: undefined }));
+    expect(renderLog({ ...log, books: unsuggested })).toMatch(
+      /<button[^>]*disabled[^>]*>승인<\/button>/,
+    );
     expect(renderLog({ ...log, books, status: 'APPROVED' })).not.toContain('전체 쪽수 초과');
   });
   it('승인과 반려에 실제 검토한 버전의 마이크로초를 보존해 보낸다', async () => {
