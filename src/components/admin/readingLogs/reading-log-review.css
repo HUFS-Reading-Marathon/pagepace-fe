@@ -276,3 +276,90 @@
 .log-review__reject .notice-mail-toggle {
   margin-right: auto;
 }
+
+/* 책별 인정 쪽수: 승인 전에 한 권씩 쪽수를 고치거나 그 책만 반려합니다. */
+.log-review__decision {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border-top: 1px dashed #d7e2ec;
+  background: #f7f9fc;
+  font-variant-numeric: tabular-nums;
+}
+.log-review__decision > label {
+  color: var(--navy-strong);
+  font-weight: 600;
+}
+.log-review__decision-pages {
+  width: 76px;
+  min-height: 30px;
+  text-align: right;
+}
+.log-review__decision-actions {
+  display: flex;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.log-review__decision-actions button {
+  min-height: 30px;
+  padding: 3px 10px;
+}
+.log-review__exclude:not(:disabled) {
+  color: #a13a32;
+}
+.log-review__decision-note {
+  flex: 1 0 100%;
+  min-height: 30px;
+}
+.log-review__decision-error {
+  flex: 1 0 100%;
+  margin: 0;
+  color: #a13a32;
+  font-size: 0.86em;
+}
+.log-review__decision--excluded {
+  background: #fbf3f2;
+}
+.log-review__adjusted {
+  grid-column: 1 / -1;
+  padding: 4px 8px;
+  border-inline-start: 2px solid #2b577f;
+  color: var(--navy-strong);
+}
+.log-review__summary {
+  margin: 0 auto 0 0;
+  align-self: center;
+  color: var(--navy-strong);
+}
+.log-review__notify {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: center;
+}
+.log-review__decision input:not([type='checkbox']) {
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 1px solid #bdcbd6;
+  border-radius: 4px;
+  background-color: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.log-review__decision input[aria-invalid='true'] {
+  border-color: #a13a32;
+}
+
+.log-review__volume {
+  padding: 1px 7px;
+  border: 1px solid #2b577f;
+  border-radius: 3px;
+  color: #2b577f;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}

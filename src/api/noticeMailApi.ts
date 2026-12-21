@@ -1,6 +1,7 @@
 import { ApiError, apiRequest } from './apiClient';
 
-export type NoticeMailKind = 'INQUIRY_ANSWER' | 'REVIEW_REJECTION' | 'READING_LOG_REJECTION';
+export type NoticeMailKind =
+  'INQUIRY_ANSWER' | 'REVIEW_REJECTION' | 'READING_LOG_REJECTION' | 'READING_LOG_ADJUSTMENT';
 export type NoticeMailStatus = 'PENDING' | 'SENT' | 'FAILED' | 'CANCELED';
 
 /** 대상(문의·미승인·반려 일지)별 가장 최근 안내 메일. 받는 주소는 가려서 옵니다. */

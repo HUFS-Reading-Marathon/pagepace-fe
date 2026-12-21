@@ -8,6 +8,7 @@ import {
 import { getAdminEvents } from '../../api/adminEventApi';
 import {
   approveAdminReadingLog,
+  type ReadingLogBookDecision,
   getAdminReadingLogDetail,
   getAdminReadingLogs,
   rejectAdminReadingLog,
@@ -342,7 +343,12 @@ function ReadingQueue({
    * 최신 대기 목록을 다시 받아 같은 조건의 다음 일지로 옮기고, 남은 일지가 없으면 목록으로 돌아갑니다.
    * 실패·충돌이면 이동하지 않고 현재 일지에 머뭅니다.
    */
-  async function review(log: AdminReadingLogResponse, reason?: string, notify = false) {
+  async function review(
+    log: AdminReadingLogResponse,
+    reason?: string,
+    notify = false,
+    decisions?: ReadingLogBookDecision[],
+  ) {
     if (mutationLock.current || loading || frozen || log.status !== 'SUBMITTED') return false;
     mutationLock.current = true;
     setProcessing(true);
@@ -355,7 +361,7 @@ function ReadingQueue({
       try {
         updated =
           reason === undefined
-            ? await approveAdminReadingLog(log.readingLogId, log.updatedAt)
+            ? await approveAdminReadingLog(log.readingLogId, log.updatedAt, decisions)
             : await rejectAdminReadingLog(log.readingLogId, {
                 reason,
                 expectedUpdatedAt: log.updatedAt,
@@ -385,8 +391,14 @@ function ReadingQueue({
           () => ' 반려 안내 메일도 보냅니다.',
           () => ' 반려 안내 메일은 요청하지 못했습니다. 일지 화면에서 다시 보내 주세요.',
         );
+      } else if (reason === undefined && notify && decisions?.length) {
+        mailNote = await sendNoticeMail('READING_LOG_ADJUSTMENT', log.readingLogId).then(
+          () => ' 쪽수 조정 안내 메일도 보냅니다.',
+          () => ' 쪽수 조정 안내 메일은 요청하지 못했습니다. 일지 화면에서 다시 보내 주세요.',
+        );
       }
-      const done = `${log.userName} 님의 일지를 ${verb}했습니다.${mailNote}`;
+      const adjusted = reason === undefined && !!decisions?.length;
+      const done = `${log.userName} 님의 일지를 ${adjusted ? '쪽수를 조정해 승인' : verb}했습니다.${mailNote}`;
       if (updated) setFetched({ id: log.readingLogId, tick: detailTick, log: updated, error: '' });
       if (!autoNext || filter !== 'SUBMITTED') {
         setDetailFeedback({ logId: log.readingLogId, tone: 'success', text: done });
@@ -551,7 +563,7 @@ function ReadingQueue({
             disabled={processing || loading}
             readOnly={frozen}
             actionError={actionError}
-            onApprove={() => review(current)}
+            onApprove={(decisions, notify) => review(current, undefined, notify, decisions)}
             onReject={(reason, notify) => review(current, reason, notify)}
             onRejectDraftChange={trackRejectDraft}
           />

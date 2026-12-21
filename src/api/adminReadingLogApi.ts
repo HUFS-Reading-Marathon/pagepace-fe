@@ -218,13 +218,24 @@ export function revokeReviewEvidence(
   );
 }
 
-export async function approveAdminReadingLog(readingLogId: number, expectedUpdatedAt: string) {
+/** 책마다 인정 쪽수를 정해 승인합니다. 0쪽은 그 책만 반려하는 것이며, 바꾼 책에는 사유가 필요합니다. */
+export type ReadingLogBookDecision = {
+  readingLogBookId: number;
+  approvedPages: number;
+  note?: string;
+};
+
+export async function approveAdminReadingLog(
+  readingLogId: number,
+  expectedUpdatedAt: string,
+  books?: ReadingLogBookDecision[],
+) {
   validateId(readingLogId, '독서일지');
 
   return apiRequest<AdminReadingLogResponse>(`${ADMIN_READING_LOGS_PATH}/${readingLogId}/approve`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ expectedUpdatedAt }),
+    body: JSON.stringify(books?.length ? { expectedUpdatedAt, books } : { expectedUpdatedAt }),
   });
 }
 

@@ -2396,3 +2396,12 @@
   color: #8b6a25;
   font-size: 13px;
 }
+
+.reading-detail-book-adjusted {
+  margin: 8px 0 0;
+  padding: 6px 9px;
+  border-inline-start: 2px solid #b27a35;
+  background: #fbf7ef;
+  color: #795321;
+  font-size: 13px;
+}
